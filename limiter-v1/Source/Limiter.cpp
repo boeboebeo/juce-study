@@ -91,10 +91,13 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
     const int averageSize = lookaheadSamples + 1;                 // Wa
     const int minimumSize = averageSize + 2 * filterReach + 1;    // Wm = A + 2
     
-    delayBuffers.assign ((size_t) numChannels, std::vector<float> ((size_t) windowSize, 0.0f));
-    averageBuffer.assign ((size_t) windowSize, 1.0f);
-    slidingMin.prepare (windowSize);
+    delayBuffers.assign ((size_t) numChannels, std::vector<float> ((size_t) delaySize, 0.0f));
+    averageBuffer.assign ((size_t) averageSize, 1.0f);
+    slidingMin.prepare (minimumSize);
         //위에서 정의한 slidingMin 클래스
+    
+    detectors.assign ((size_t) numChannels, TruePeakDetector());
+    meterDetectors.assign ((size_t) numChannels, TruePeakDetector());
     
     inputGainSmoothed.reset(fs, 0.02);
         //20ms ramp for input gain changes

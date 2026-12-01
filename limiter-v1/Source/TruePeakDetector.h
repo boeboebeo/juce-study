@@ -43,7 +43,7 @@ public:
 #else
     static constexpr double kaiserBeta = TP_KAISER_BETA;
 #endif
-}
+
 
 static constexpr int numTaps = oversampling * 2 * halfLengthSamples + 1;
     //97 for 12
@@ -144,7 +144,7 @@ private:
 
     static std::array<double, numTaps> makePrototype()
     // True peak 검출에 사용할 97개의 FIR filter 계수를 만들어서 반환하는 것
-{
+    {
         std::array<double, numTaps> h {};   //h라는 배열 생성 ({} : 모든 원소 0으로 초기화
         const double pi = std::acos(-1.0);
         //acos : 아크코사인 (입력과 출력의 관계를 뒤집음)
@@ -152,23 +152,23 @@ private:
         //c++ 의 acos() 는 결과를 라디안 단위로 반환함
         const int center = (numTaps - 1) / 2; //가운데 탭
         const double i0Beta = besselI0 (kaiserBeta);
-    
-    for (int j = 0; j < numTaps; ++j)
-    {
-        //sinc with cutoff at the Original nyquist
-        //97개의 계수 중 현재 계산하고 있는 위치가 중앙 탭으로 부터 얼마나 떨어져 있는지 계산
-        const double t = (double) (j - center) / (double) oversampling;
-        const double sinc = (t == 0.0) ? 1.0 : std::sin (pi * t) / (pi * t);
         
-        //Kaiser window
-        const double r = 2.0 * (double) j / (double) (numTaps - 1) - 1.0;
-        const double window = besselI0 (kaiserBeta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0Beta;
+        for (int j = 0; j < numTaps; ++j)
+        {
+            //sinc with cutoff at the Original nyquist
+            //97개의 계수 중 현재 계산하고 있는 위치가 중앙 탭으로 부터 얼마나 떨어져 있는지 계산
+            const double t = (double) (j - center) / (double) oversampling;
+            const double sinc = (t == 0.0) ? 1.0 : std::sin (pi * t) / (pi * t);
+            
+            //Kaiser window
+            const double r = 2.0 * (double) j / (double) (numTaps - 1) - 1.0;
+            const double window = besselI0 (kaiserBeta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0Beta;
+            
+            h[(size_t) j] = sinc * window;
+        }
         
-        h[(size_t) j] = sinc * window;
+        return h;
     }
-    
-    return h;
-        
         
     //2차원 배열 : oversampling 이 4이므로 배열이 4개 있는 구조
     std::array<std::array<float, tapsPerPhase>, oversampling> coeffs {};
