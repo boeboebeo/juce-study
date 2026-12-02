@@ -185,6 +185,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
     const int numSamples = buffer.getNumSamples();
     const int windowSize = lookaheadSamples + 1;
     
+    float blockTruePeak = 0.0f;
     float blockMinGain = 1.0f;
         //이 블록에서 가장 작았던 게인 값을 기록해두는데 사용
     
@@ -269,15 +270,15 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             const float delayed = delayBuffers[(size_t) ch][(size_t) readPos];
                 //앞에서 저장해 놓았던 오디오 샘플 읽어오기
                 //Lookahead 만큼 이전에 입력된 샘플(1.번 과정에서 입력해둠 .. = x 로)
-            buffer.getWritePointer (ch)[i] = juce::jlimit (-ceilingLinear, ceilingLinear, delayed * smoothedGain);
+            const float y = juce::jlimit (-ceilingLinear, ceilingLinear, delayed * smoothedGain);
+            
+            buffer.getWritePointer (ch)[i] = y ;
+            
+            blockOutputTruePeak = juce::jmax (blockOutputTruePeak,
+                                              meterDetectors[(size_t) ch].process (y));
         }
-            //delayed * smoothedGain : 게인 적용
-            //lookahead 샘플 개수만큼 전에 입력한 delayBuffers안의 샘플에다가 smoothedGain을 곱해줌
-            //juce::jlimit => 최종 출력 제한
-            //넘어가면은 하드 클리핑에 가까운 처리를 함
-        
+ 
         delayWritePos = readPos;
-            //다음 샘플을 위한 기록 위치 이동
         
     }
     
