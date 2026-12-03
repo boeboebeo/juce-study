@@ -145,6 +145,8 @@ void Limiter::reset()
         //currentGrDb : 현재 게인 감소량을 저장하는 변수에
         //0.0f를 저장하는 것
         //GrDb = Gain Reduction in dB (Linear 값 아님)
+    
+    outputTruePeak.store (0.0f);
 }
 
 
@@ -183,10 +185,11 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
 {
     const int channels = juce::jmin (buffer.getNumChannels(), numChannels);
     const int numSamples = buffer.getNumSamples();
-    const int windowSize = lookaheadSamples + 1;
+    const int delaySize = audioDelaySamples + 1;
+    const int averageSize = lookaheadSamples + 1;
     
-    float blockTruePeak = 0.0f;
     float blockMinGain = 1.0f;
+    float blockOutputTruePeak = 0.0f;
         //이 블록에서 가장 작았던 게인 값을 기록해두는데 사용
     
     for (int i = 0; i < numSamples; ++i)
@@ -197,7 +200,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             //스무딩 시간에 따른 다음 샘플에 적용할 게인 값을 계산해서 반환함
         
         //1. Apply input gain,
-        float peak = 0.0f;
+        float truePeak = 0.0f;
         
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -208,14 +211,15 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             delayBuffers[(size_t) ch][(size_t) delayWritePos] = x;
                 //이중 배열 [채널번호][writePos(지정된 위치)]
                 //그 지정된 위치에 x값(게인 적용된 값)을 보관함
-            peak = juce::jmax (peak, std::abs(x));
+           // peak = juce::jmax (peak, std::abs(x));
                 //기존 peak(위에있는 변수)와 현재 샘플의 절댓값 중 큰 값을 선택
                 //L, R 중 큰 값을 선택하기 위해서 (Stereo-linked Peak detection)
-            
+            truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
+
         }
         
         //2. Required gain g[n]:
-        const float required = (peak > ceilingLinear) ? (ceilingLinear / peak) : 1.0f;
+        const float required = (truePeak > ceilingLinear) ? (ceilingLinear / truePeak) : 1.0f;
             //조건 ? 참일 때 값 : 거짓일 때 값; (삼항연산자)
             //현재 피크를 ceiling 이하로 만드려면 입력신호에 ceilingLinear/peak 를 곱해줘야 함 => 그래서 ceiling 값이 되니까
             //이미 ceiling 이하라면 감쇄할 필요 x -> 1.0반환
@@ -243,10 +247,10 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         averageBuffer[(size_t) averagePos] = windowMin;
             //새 값을 버퍼에 저장
         
-        averagePos = (averagePos + 1) % windowSize;
+        averagePos = (averagePos + 1) % averageSize;
             //다음 위치로 이동하기 (원형버퍼를 사용하기 때문에 마지막 위치에 도달하면 다시 0으로 돌아감
         
-        const float smoothedGain = (float) (averageSum / (double) windowSize);
+        const float smoothedGain = (float) (averageSum / (double) averageSize);
             //전체 합계를 버퍼 크기로 나눔
             //averageBuffer 에 저장된 게인 값들의 산술평균 계산
             //평균값이 반드시 windowMin 이하인 것은 아님
@@ -256,7 +260,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             //현재 샘플에서 계산한 smooothedGain 과 지금까지 기록한 blockMinGain 중 더 작은 값을 선택함
         
         //6.
-        const int readPos = (delayWritePos + 1) % windowSize;
+        const int readPos = (delayWritePos + 1) % delaySize;
             //Lookahead 지연 버퍼에서 오디오 읽기
             //delayWritePos(이번 샘플을 기록한 위치) 와 readPos(지연 버퍼에서 출력할 샘플을 읽을 위치) 구분
             //lookahead 샘플 수 만큼 오디오가 지연됨
@@ -286,6 +290,13 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         //현재 오디오 블록의 모든 샘플을 처리한 다음에 한번 실행됨
         //-60.0f : 게인이 0일때 사용할 dB 값 지정 . 로그 계산에서 0은 표현할 수 없기 때문에 대신 -60.0f 를 반환함
         //.store -> GUI 에서 게인 감소량 미터 보여줄때 활용
+    
+    float current = outputTruePeak.load (std::memory_order_relaxed);
+    while (blockOutputTruePeak > current
+           && ! outputTruePeak.compare_exchange_weak (current, blockOutputTruePeak,
+                                                      std::memory_order_relaxed))
+    {
+    }
 
 }
 
