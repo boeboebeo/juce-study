@@ -309,5 +309,9 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         - true peak Limiter 추가
         (sample peak 로 는 부족하기 때문에)
  
-    - 왜 0.0dBTP 이상으로 절대 올라가지 않을까 체크 
+    - 왜 0.0dBTP 이상으로 절대 올라가지 않을까 체크
+ 
+ 
+  **공식 기준
+    : ITU-R BS.1770-5 Aneex 2 
  */
