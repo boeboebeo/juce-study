@@ -313,5 +313,15 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
  
  
   **공식 기준
-    : ITU-R BS.1770-5 Aneex 2 
+    : ITU-R BS.1770-5 Aneex 2
+ 
+    Input
+    -> -12.04dB attenuation
+    -> 4 x oversampling
+    -> Low pass filter
+    -> absolute value
+    -> 20log
+    -> +12.04dB
+    -> Output 
+    
  */
