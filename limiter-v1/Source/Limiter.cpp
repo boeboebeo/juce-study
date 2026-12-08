@@ -317,11 +317,16 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
  
     Input
     -> -12.04dB attenuation
+        : 오버샘플링 과정에서 사용할 연산 여유를 확보하기 위함
+            (FIR 연산에서 오버플로가 발생할 수 있음)
+            // 특정 정수형 구간에서의 연산범위를 다루기 때문에 (float point 면 문제 없음)
+        : -12.04dB 는 진폭을 정확히 1/4 로 줄이는 값
+        : 20log(1/4) = 약 -12.0412dB
     -> 4 x oversampling
     -> Low pass filter
     -> absolute value
     -> 20log
     -> +12.04dB
-    -> Output 
+    -> Output
     
  */
