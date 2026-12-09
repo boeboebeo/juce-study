@@ -325,6 +325,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
     -> 4 x oversampling
     -> Low pass filter
     -> absolute value
+        : 파형의 양 / 음의 피크를 구분하지 않고 진폭의 크기만 비교하기 위함
     -> 20log
     -> +12.04dB
     -> Output
