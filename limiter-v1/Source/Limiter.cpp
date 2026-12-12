@@ -333,3 +333,15 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
     -> Output
     
  */
+
+/*
+    1. peak detection
+ 
+    2. Delay buffer
+ 
+    3. gain application
+ 
+    4. true peak detection
+ 
+    5. 
+ */
