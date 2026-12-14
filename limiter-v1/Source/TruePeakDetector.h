@@ -33,11 +33,27 @@ public:
     
     //일반적인 if 문은 프로그램이 실행될때 조건을 검사하지만
     //ifndef는 컴파일이 시작되기 전처리단계에서 검사함
+/*
+ 다른 헤더나, 컴파일 설정 or 내부 어디에서도 아래와 같은 매크로를 정의하지 않았다면
+ 
+    #define TP_HALF_LENGTH 20
+ 
+ 아래는 FIR 필터의 설계파라미터
+    - FIR 필터의 전체 탭수가
+ */
 #ifndef TP_HALF_LENGTH  //if not defined (정의되어있지 않다면 아래 코드 사용)
     static constexpr int halfLengthSamples = 12;
+    //지금 내가 쓰고있는 FIR filter 의 계수가 97.
+    //왼쪽 탭 48 + 중앙 탭 1 + 오른쪽 탭 48 이게 합쳐져서 97 = 4*24 + 1 이 된것
+    // 근데 48은 12개의 샘플에 오버샘플링 해서 나온 값 
 #else                   //정의되어있다면 아래코드 사용
     static constexpr int halfLengthSamples = TP_HALF_LENGTH;
 #endif                  //조건부 전처리 구간을 끝냄
+    
+    /*
+     어디에서도
+     TP_HALF_LENGTH 라는 매크로를 정의하지 않았다면
+     */
 #ifndef TP_KAISER_BETA
     static constexpr double kaiserBeta = 8.0;
 #else

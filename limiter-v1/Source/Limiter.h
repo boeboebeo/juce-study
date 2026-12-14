@@ -68,7 +68,9 @@ private:
     juce::int64 sampleCounter = 0;
     
     std::vector<float> values;
-    std::vector<juce::int64> indices;   //지수(거듭제곱)
+    std::vector<juce::int64> indices;  //index (인덱스)
+        //juce::int64 <- 64비트 정수형 데이터
+        //std::vector 라는 클래스의 assign 함수로 .cpp 파일에서 벡터를 실제로 만들고 -> 초기화함
 };
 
 
@@ -76,6 +78,10 @@ class Limiter
 {
 public:
     static constexpr float lookaheadMs = 5.0f;
+        //우선 lookaheadMs 를 5.0f 으로 고정
+        //실제 리미터에서는 사용자가 선택할 값
+        //static : 클래스의 모든 객체가 공유하는 클래스 변수임
+        //constexpr : 컴파일 할때 고정되는 상수 (바꿀수없음)
     
     void prepare (double sampleRate, int maximumBlockSize, int numChannels);
     void reset();
@@ -138,6 +144,7 @@ private:
     float releaseState = 1.0f;  //위 주석설명에서의 r[n-1]. 바로 이전의 샘플 지점
                                 //이전 시점에 계산한 release gain
     SlidingMinimum slidingMin;
+        //위의 SlidingMinimum 이라는 클래스가 미리 선언되어있기때문에 여기서 객체 만들 수 있는것
     
     std::vector<float> averageBuffer; // last(lookahead+1) values of m[n]
     int averagePos = 0;

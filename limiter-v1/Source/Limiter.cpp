@@ -1,21 +1,25 @@
 /*
     Limiter.cpp
  */
-
 #include "Limiter.h"
 
 //SlidingMinimum
 void SlidingMinimum::prepare(int newWindowSize)
 {
     windowSize = juce::jmax (1, newWindowSize); //윈도우 크기가 최소 1은 되게 함
+        //SlidingMinimum 이 최솟값을 계산할때 살펴볼 연속적인 데이터의 범위(실수개수)를 의미함
     capacity = windowSize + 1;
         //worst case : widowSize + 1 candidates before expiry
         //내부 자료구조가 처리중에 필요한 여유공간 확보 (새후보를 먼저 추가하고, 오래된 후보를 나중에 제거하는 순서라면 잠깐 동안 후보가 6개 일 수 있음)
     
-    values.assign ((size_t) capacity, 1.0f);
+    values.assign ((size_t) capacity, 1.0f);    //실제값
+        //assign -> std::vector 라는 클래스에 정의된 멤버함수
+            //매개변수 (벡터내 원소개수,  초기값)
+            //size_t : 배열이나 컨테이너의 크기를 표현할때 사용하는 부호없는 정수형 타입
+                // 그냥 int 안 쓰고 이거 쓰는이유 : int 의 경우 음수표현의 가능성이 있는데, 그걸 매우 큰 벡터를 다룰때 사용하게 된다면 매우 큰 양수가 되거나 -> 그로 인해 엄청난 메모리를 요구받음
         //values = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f}
         //최솟값 후보가 가진 실제값 저장
-    indices.assign ((size_t) capacity, 0);
+    indices.assign ((size_t) capacity, 0);  // 몇번째 샘플인지 기록
         // indices = {0, 0, 0, 0, 0, 0}
         //그 후보가 들어온 샘플의 인덱스 저장
     reset();
@@ -81,20 +85,33 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
     numChannels = juce::jmax (1, newNumChannels);
     lookaheadSamples = juce::jmax (1, (int) std::ceil ((double) lookaheadMs * 0.001 * fs));
         //lookahead를 초로 샘플 개수로 계산
+        //std::ceil : 올림 함수 ex. 2.1 -> 3, -2.1 -> -2
+            //std::ceil(2.3); // 3.0 . double 형의 소수점이 없는 실수형태로 반환
+            //결과값이 실수여도, 그걸 샘플 개수로 변환해야 하기 때문에 std::ceil 사용
+        // 최소 1개의 샘플은 보장해야함
     
     // A = L + D + H  (see Limiter.h)
     constexpr int filterDelay = TruePeakDetector::groupDelaySamples; // D
     constexpr int filterReach = TruePeakDetector::halfLengthSamples; // H
+        //Limiter.h 파일에서 #include "TruePeakDetector.h" 처리 되어있기 때문에 간접적인 헤더포함이 적용됨(Transitive include)
+        //TruePeakDetector.h 여기에 정의되어있는 클래스 
     audioDelaySamples = lookaheadSamples + filterDelay + filterReach;
  
     const int delaySize   = audioDelaySamples + 1;
-    const int averageSize = lookaheadSamples + 1;                 // Wa
-    const int minimumSize = averageSize + 2 * filterReach + 1;    // Wm = A + 2
+    const int averageSize = lookaheadSamples + 1;                 // Wa (이동평균 계산 -> Average Window)
+    const int minimumSize = averageSize + 2 * filterReach + 1;    // Wm = A + 2 (슬라이딩 미니멈 윈도우)
+        //밑의 prepare 함수에서 사용할 parameter
+        //truepeak 변환시 FIR 필터에서 사용할 주변의 여러 샘플 범위 (미치는 영향 샘플 값 -> filterReach)
+            //*2 : 중앙 샘플 기준으로 양쪽에 영향을 미침
     
     delayBuffers.assign ((size_t) numChannels, std::vector<float> ((size_t) delaySize, 0.0f));
     averageBuffer.assign ((size_t) averageSize, 1.0f);
     slidingMin.prepare (minimumSize);
         //위에서 정의한 slidingMin 클래스
+        //minimumSize 라는 매개변수를 입력하여 위의 slidingMin 객체의 prepare 함수가 작동되게 함
+            // 여기의 minimumSize(실인자) <= newWindowSize 라는 형식 매개변수로 받음
+        // 위에서 #include "Limiter.h" 를 반영해두었기 때문에 slidingMin.prepare 사용가능 한것
+            //.h 파일과 .cpp 파일을 합쳐서 컴파일하여 목적파일 생성 -> 목적파일과 라이브러리 연결 후 최종 빌드 결과물
     
     detectors.assign ((size_t) numChannels, TruePeakDetector());
     meterDetectors.assign ((size_t) numChannels, TruePeakDetector());
@@ -343,5 +360,5 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
  
     4. true peak detection
  
-    5. 
+    5.
  */
