@@ -63,6 +63,7 @@ private:
     //멤버변수들
     int windowSize = 1;
     int capacity = 2;
+        //이건 그냥 초기값일 뿐이고, SlidingMinimum::prepare 에서 값 새로 받아서 갱신함
     int head = 0;   //position of the front (oldest, smallest) element
     int count = 0;  //number of elements currently stored
     juce::int64 sampleCounter = 0;
@@ -71,6 +72,7 @@ private:
     std::vector<juce::int64> indices;  //index (인덱스)
         //juce::int64 <- 64비트 정수형 데이터
         //std::vector 라는 클래스의 assign 함수로 .cpp 파일에서 벡터를 실제로 만들고 -> 초기화함
+        //실제 데이터는 두개의 벡터에 따로 저장하지만, 논리적으로는 하나의 덱(Deque) 처럼 관리함
 };
 
 
@@ -92,7 +94,9 @@ public:
     
     //fixed after prepare(); 호스트 DAW에 getLatencySamples()를 통해 알려줘야 함
     int getLatencySamples() const noexcept { return lookaheadSamples; }
-        //Limiter::prepare 내부에 내용있음 (Limiter.cpp)
+    //얘는 .cpp 에서 따로 정의안하고, 함수 내용 그냥 들어있음 (inline)
+    //lookaheadSamples라는 변수는 private 변수이기 때문에 클래스 외부에서는 직접 접근할 수 없음 ex. limiter.lookaheadSamples <- 이렇게 접근 불가 (이렇게 하면 그 설정을 외부에서 limiter.lookaheadSamples = 5000; 이렇게 바꿔버릴 수도 있으니까)
+    //public 으로 공개된 함수를 통해 접근해야한다. ex. limiter.getLatencySamples(); <- 이렇게 접근해야함(이렇게 getter 를 사용하면 외부에서 값을 읽을수만 있고 직접 변경할 수는 없음)
     
     void processBlock (juce::AudioBuffer<float>& buffer);
     
@@ -124,7 +128,7 @@ private:
     
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputGainSmoothed;
     //juce::SmoothedValue : juce 가 제공하는 값 보간 클래스
-    //<매개변수 1, 2>에서 1은 이 클래스가 사용할 자료형(float)
+    //<매개변수 1, 2>에서 1 : 이 클래스가 사용할 자료형(float)
     //2는 계산방식(juce::ValueSmoothingTypes::Multiplicative)
     //사용자가 값을 갑자기 움직일때 click 이 생기는데, 그걸 방지하기 위해서 목표값까지 여러 샘플에 걸쳐서 이동하게 해주는 juce class
     

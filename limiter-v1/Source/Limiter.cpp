@@ -3,6 +3,7 @@
  */
 #include "Limiter.h"
 
+//==========================================================
 //SlidingMinimum
 void SlidingMinimum::prepare(int newWindowSize)
 {
@@ -10,7 +11,7 @@ void SlidingMinimum::prepare(int newWindowSize)
         //SlidingMinimum 이 최솟값을 계산할때 살펴볼 연속적인 데이터의 범위(실수개수)를 의미함
     capacity = windowSize + 1;
         //worst case : widowSize + 1 candidates before expiry
-        //내부 자료구조가 처리중에 필요한 여유공간 확보 (새후보를 먼저 추가하고, 오래된 후보를 나중에 제거하는 순서라면 잠깐 동안 후보가 6개 일 수 있음)
+        //내부 자료구조가 처리중에 필요한 여유공간 확보 (새 후보를 먼저 추가하고, 오래된 후보를 나중에 제거하는 순서라면 잠깐 동안 후보가 6개 일 수 있음)
     
     values.assign ((size_t) capacity, 1.0f);    //실제값
         //assign -> std::vector 라는 클래스에 정의된 멤버함수
@@ -34,11 +35,15 @@ void SlidingMinimum::reset()
 
 float SlidingMinimum::process (float x)
 //const float windowMin = slidingMin.process(releaseState); 이렇게 호출받아 쓸 예정
+//새로운 게인 값 x 를 하나 받을때마다 windowSize 개 샘플들 중 최솟값을 빠르게 찾아서 반환하는 함수
 {
-    while (count > 0) //현재관리하고 있는 후보의 개수가 > 0이라면 마지막 후보의 위치를 찾음
+    while (count > 0)
+        //현재관리하고 있는 후보의 개수가 > 0이라면 (0+0-1)이니까 마지막 후보의 위치를 찾음
+        //첫번째 샘플 0 은 입력되면 count 가 0 이므로 while 문 걍 통과
     {
         const int back = (head + count - 1) % capacity;
         //모듈로 : 배열의 끝을 넘어가면 처음으로 다시 돌아오게 하기 위해서
+        //back : 지금 비교하고 있는 head ~ count 사이의 값 중에 가장 마지막 값
         
         if (values[(size_t) back] >= x)
             --count;
@@ -49,15 +54,23 @@ float SlidingMinimum::process (float x)
             //반복하다가 마지막 값보다 x 가 크면 break 하고 마지막에 새 x 를 추가함
         else
             break;
+        //head 의 값도 결국은 뒤에서 바뀌게 되는데, 그 head 를 옮기면 그 앞의 값은 더이상 현재 덱의 후보가 아니게 된다.
+        //마지막 값(back)이 현재의 x 보다 작으면 break 됨 (크다면 --count 로 그 앞과 또 비교 => 작을때까지)
+        //그 마지막 자리(pos)에 새로운 값 x 를 집어넣는것 (아래의 2. 과정)
+        
+    //여기 까지가 기존 덱에서 현재의 x 입력보다 큰 값을 삭제한 것
     }
     
     //2. push the new value.
     const int pos = (head + count) % capacity;
         //덱의 마지막 후도 다음에 사용할 위치, 새 값 저장할 위치
+        //현재의 head 로 부터 count 번째 값
     
     values[(size_t) pos] = x;   //그 위치에 x 저장
     indices[(size_t) pos] = sampleCounter; //샘플 번호 저장
-    ++count;    //새로운 후보 추가되었으니 현재 관리하는 후보의 개수를 하나 늘림
+    ++count;
+        //새로운 후보 추가되었으니 현재 관리하는 후보의 개수를 하나 늘림
+        //count : 현재 덱에 들어있는 후보의 개수
     
     
     //3.drop the front if it has slid out of the window(너무 오래되어서 현재 윈도우 밖으로 밀려난 후보를 앞에서 제거)
@@ -67,17 +80,20 @@ float SlidingMinimum::process (float x)
         --count;
     }
     
-    ++sampleCounter; //다음 샘플 처리할 준비 (그 다음 호출에서는 다음 샘플 처리)
+    ++sampleCounter;
+    //다음 샘플 처리할 준비 (그 다음 호출에서는 다음 샘플 처리)
+    //이 값은 실제 오디오 샘플의 순번(index)와 직접적으로 연결됨
     
     //the front of the deque is the minimum of the current window
     return values[(size_t) head];
         //새로운 값보다 크거나 같은 뒤쪽 후보는 제거함
         //현재 윈도우에서 만료된 앞쪽 후보들도 제거함
         //값은 오름차운으로 저장되어있으므로, 맨 앞의 후보가 현재 윈도우 내에서의 최솟값이 되는것 - 그걸 windowMin 에 저장함
+        //head 값이 제일 최소
 }
 
 
-
+//==========================================================
 //Limiter
 void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumChannels)
 {
@@ -91,13 +107,21 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
         // 최소 1개의 샘플은 보장해야함
     
     // A = L + D + H  (see Limiter.h)
+    // A(total Audio Delay)
+    // L(Lookahead)
+    // D(Delay) : 추가적인 처리 지연 샘플수
+    // H(Half-Length) : true peak detector 의 FIR 필터가 갖는 (그룹 지연 또는) half length
+    
+    //현재 설계에서는 아래의 groupDelaySamples = halfLengthSamples 이지만, 나중에 FIR 설계 방식이 바뀔 가능성이 있다면 그때는 바꿔야 함
     constexpr int filterDelay = TruePeakDetector::groupDelaySamples; // D
     constexpr int filterReach = TruePeakDetector::halfLengthSamples; // H
         //Limiter.h 파일에서 #include "TruePeakDetector.h" 처리 되어있기 때문에 간접적인 헤더포함이 적용됨(Transitive include)
         //TruePeakDetector.h 여기에 정의되어있는 클래스 
     audioDelaySamples = lookaheadSamples + filterDelay + filterReach;
+    // A = L + D + H 가 이표시
  
     const int delaySize   = audioDelaySamples + 1;
+        //이거는 오디오샘플 저장하는 딜레이 버퍼의 크기 결정
     const int averageSize = lookaheadSamples + 1;                 // Wa (이동평균 계산 -> Average Window)
     const int minimumSize = averageSize + 2 * filterReach + 1;    // Wm = A + 2 (슬라이딩 미니멈 윈도우)
         //밑의 prepare 함수에서 사용할 parameter
@@ -105,7 +129,15 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
             //*2 : 중앙 샘플 기준으로 양쪽에 영향을 미침
     
     delayBuffers.assign ((size_t) numChannels, std::vector<float> ((size_t) delaySize, 0.0f));
+    
+    //.h => std::vector<std::vector<float>> delayBuffers;
+    //위와 같이 선언되어있음
+    //바깥쪽 벡터(채널 두개)에 별도의 벡터가 들어가 있는 2차원 벡터
+        //내부 벡터에는 delaySize 크기의 벡터가 0.0f라는 값으로 초기화되어서 저장되어있음
+        //ex. delayBuffers[1][0] : 1번 채널의 0번 샘플
     averageBuffer.assign ((size_t) averageSize, 1.0f);
+    
+    
     slidingMin.prepare (minimumSize);
         //위에서 정의한 slidingMin 클래스
         //minimumSize 라는 매개변수를 입력하여 위의 slidingMin 객체의 prepare 함수가 작동되게 함
@@ -115,6 +147,11 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
     
     detectors.assign ((size_t) numChannels, TruePeakDetector());
     meterDetectors.assign ((size_t) numChannels, TruePeakDetector());
+    //numChannels 의 크기의 벡터인데
+    //각 원소에 복사할 초기값이 객체 : TruePeakDetector() <- 이것도 객체를 생성하는 표현. 근데 TruePeakDetector detector; 이렇게 클래스로 만들어진 객체 이름을 붙이지 않고 임시객체로 사용)
+        //두개의 크기를 가진 벡터(채널이 두개니까)에 초기값이 TruePeakDetector()의 형태로 들어감 <- 생성자를 호출하여 임시 객체를 생성하는 표현
+    //인데 벡터안에 이름이 인덱스로 구분되는 객체 두개를 만든것
+        //TruePeakDetector 타입의 임시객체를 생성하는 표현
     
     inputGainSmoothed.reset(fs, 0.02);
         //20ms ramp for input gain changes
@@ -124,6 +161,7 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
     
     ceilingLinear = juce::Decibels::decibelsToGain (ceilingDb);
     updateReleaseCoefficient();
+    //.h 의 private 첫 함수
     
     reset();
     //이건 slidingMimium 안에 있는 reset()말고,
@@ -170,7 +208,9 @@ void Limiter::reset()
 void Limiter::setInputGain (float newInputGainDb)
 {
     inputGainDb = newInputGainDb;
-    inputGainSmoothed.setTargetValue (juce::Decibels::decibelsToGain (inputGainDb));
+    inputGainSmoothed.setTargetValue     (juce::Decibels::decibelsToGain (inputGainDb));
+    //입력받은 Input Gain 값을 선형 Gain 으로 변환
+    //그 변환한 값ㅇ르 inputGainSmoothed 의 목표값으로 설정함
 }
 
 void Limiter::setCeiling (float newCeilingDb)
@@ -183,6 +223,7 @@ void Limiter::setCeiling (float newCeilingDb)
 void Limiter::setRelease(float newReleaseMs)
 {
     releaseMs = juce::jmax (1.0f, newReleaseMs);
+        //릴리즈가 최소 1ms 는 되도록 제한
     updateReleaseCoefficient();
 }
 
@@ -212,16 +253,24 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         //이 블록에서 가장 작았던 게인 값을 기록해두는데 사용
     
     for (int i = 0; i < numSamples; ++i)
+        //i = sample
         //샘플 0번 : channel 1 -> 2
         //샘플 1번 : channel 1 -> 2 이렇게 한 샘플당 각 채널을 확인후, 하나의 peak 계산
     {
         const float inputGain = inputGainSmoothed.getNextValue();
             //스무딩 시간에 따른 다음 샘플에 적용할 게인 값을 계산해서 반환함
+        //입력 gain이 1.0이고 목표 gain 이 2.0이며, 4개 샘플에 걸쳐 변화시킨다면 Multiplicative 방식은 매 샘플마다 일정한 비율을 곱함
+        //step = (2.0 / 1.0)^(1/4) = 약 1.1892
+            //1.0 * 1.1892 = 약 1.189
+            //1.189 * 1.1892 = 약 1.414
+            //1.414 * 1.1892 = 약 1.682
+            //1.682 * 1.1892 = 약 2.000 이렇게 네번을 step 값을 곱하면 원하는 값에 도달하게 됨 <- 이것이 Multiplicative 방식
         
         //1. Apply input gain,
         float truePeak = 0.0f;
         
         for (int ch = 0; ch < channels; ++ch)
+            //ch = channels
         {
             const float x = buffer.getWritePointer (ch)[i] * inputGain;
                 //입력게인을 적용한 샘플 만들기
@@ -233,6 +282,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
            // peak = juce::jmax (peak, std::abs(x));
                 //기존 peak(위에있는 변수)와 현재 샘플의 절댓값 중 큰 값을 선택
                 //L, R 중 큰 값을 선택하기 위해서 (Stereo-linked Peak detection)
+            //delayWritePos : .h 파일에 우선 맨처음에 = 0; 이라고 초기화 되어있음
             truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
 
         }

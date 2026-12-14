@@ -45,7 +45,7 @@ public:
     static constexpr int halfLengthSamples = 12;
     //지금 내가 쓰고있는 FIR filter 의 계수가 97.
     //왼쪽 탭 48 + 중앙 탭 1 + 오른쪽 탭 48 이게 합쳐져서 97 = 4*24 + 1 이 된것
-    // 근데 48은 12개의 샘플에 오버샘플링 해서 나온 값 
+    // 근데 48은 12개의 샘플에 오버샘플링 해서 나온 값
 #else                   //정의되어있다면 아래코드 사용
     static constexpr int halfLengthSamples = TP_HALF_LENGTH;
 #endif                  //조건부 전처리 구간을 끝냄
@@ -72,6 +72,11 @@ static constexpr int groupDelaySamples = halfLengthSamples;
 
 
     TruePeakDetector()
+    //생성자. 일반적인 함수와는 달리 반환자료형 안씀
+    //클래스 이름과 동일하게 함 <- 생성자의 이름은
+    //이거 객체 하나 생성하면 coeffs, history, pos = 0 이라는 내부 데이터가 생긴다.
+        //이 함수의 목적은 객체 내부의 데이터들을 초기화하는것 
+    
 {
         const auto h = makePrototype();
         //밑에서 정의되는 함수 -> h(Kaiser-windowed sinc 방식으로 FIR 필터의 계수 97개를 계산해서 반환) 를 반환한다.
