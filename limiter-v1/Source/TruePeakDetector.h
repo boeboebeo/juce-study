@@ -114,6 +114,9 @@ inline float process (float x) noexcept
             // c++ &(AND) 연산 : bit AND 연산이라서, 십진수 숫자를 이진수로 변환하고, 각 2진수를 AND 연산하면 그 buffer 크기 초과하는 값들은 모듈로 연산처럼 ring buffer 처리될 수 있게 됨
     
     history[(size_t) pos] = x;
+    //history : 과거의 입력샘플들을 저장해두는 공간
+    //FIR 이 과거 샘플 25개를 기억해두는 메모리
+        //Truepeak off 상태에서도 push() 로 계속 채워서 on 으로 돌아와도 오류없게 함 
     
     float peak = 0.0f;
         //피크 저장 변수
@@ -137,6 +140,13 @@ inline float process (float x) noexcept
     }
     
     return peak;
+    /*
+     1. Ring Buffer의 위치를 이동하고
+     2. 입력 샘플 x를 history에 저장하고
+     3. 각 Oversampling Phase에 대해 FIR 연산을 수행하고
+     4. 각 Phase의 출력 절댓값 중 최댓값을 찾고
+     5. 그 최댓값을 반환해.
+     */
     
 }
 

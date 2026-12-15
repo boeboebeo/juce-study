@@ -107,7 +107,7 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
         // 최소 1개의 샘플은 보장해야함
     
     // A = L + D + H  (see Limiter.h)
-    // A(total Audio Delay)
+    // A(total Audio Delay)ㅣ
     // L(Lookahead)
     // D(Delay) : 추가적인 처리 지연 샘플수
     // H(Half-Length) : true peak detector 의 FIR 필터가 갖는 (그룹 지연 또는) half length
@@ -172,11 +172,18 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
 void Limiter::reset()
 {
     for (auto& buffer : delayBuffers)
+            //특정 컨테이너의 원소를 하나씩 순회할때 사용 <- 지금은 delyBuffers 의 원소를 buffer 라는 이름으로 순회하는것
         std::fill (buffer.begin(), buffer.end(), 0.0f);
     //아까위에서 0.0f 으로 리셋해놓은 delayBuffers 벡터를 사용하다가..
     //다시 초기화할때 씀
     //prepare() : 버퍼를 필요한 크기로 준비 및 초기화,
     //reset() : 이미 존재하는 버퍼와 내부 상태를 다시 초기화.
+    
+    /*
+     delayBuffers
+         ├── [0] Left 채널 버퍼
+         └── [1] Right 채널 버퍼
+     */
     
     delayWritePos = 0;
         //지연버퍼의 위치 (다음 오디오 샘플을 기록할 위치)
@@ -274,7 +281,9 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         {
             const float x = buffer.getWritePointer (ch)[i] * inputGain;
                 //입력게인을 적용한 샘플 만들기
-                //현재 채널의 i번째 샘플을 가져옴
+                //ch 채널의 오디오 데이터가 저장된 메모리의 시작주소를 가지고옴(반환 자료형 : float*) -> 포인터 뒤에 [i] 가 있으면 시작주소로부터 i번째 위치에 있는 값을 가져옴
+            //inputGain : 스무딩된 input gain
+            //여기서의 x 는 그냥 buffer 의 각 i 에 inputGain으로 레벨만 키워놓은 값
             
             delayBuffers[(size_t) ch][(size_t) delayWritePos] = x;
                 //이중 배열 [채널번호][writePos(지정된 위치)]
@@ -283,7 +292,13 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
                 //기존 peak(위에있는 변수)와 현재 샘플의 절댓값 중 큰 값을 선택
                 //L, R 중 큰 값을 선택하기 위해서 (Stereo-linked Peak detection)
             //delayWritePos : .h 파일에 우선 맨처음에 = 0; 이라고 초기화 되어있음
+                
+            
+            
+        //1-2. true peak 계산 
             truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
+            //.h => std::vector<TruePeakDetector> detectors; 이렇게 선언되어있는데, 이건 결국 TruePeakDetector 객체들을 저장하는 벡터이기때문에 .process 를 실행하면 TruePeakDetector 클래스에 정의된 process()가 실행됨
+
 
         }
         
@@ -291,17 +306,18 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         const float required = (truePeak > ceilingLinear) ? (ceilingLinear / truePeak) : 1.0f;
             //조건 ? 참일 때 값 : 거짓일 때 값; (삼항연산자)
             //현재 피크를 ceiling 이하로 만드려면 입력신호에 ceilingLinear/peak 를 곱해줘야 함 => 그래서 ceiling 값이 되니까
-            //이미 ceiling 이하라면 감쇄할 필요 x -> 1.0반환
+            //이미 ceiling 이하라면 감쇄할 필요 x -> 1.0반환 (변화없음)
         
-            //peak * required = ceilingLienar
+            //peak * required = ceilingLiear
             //따라서 required = ceilingLinear/peak
             //이렇게 하면 현재 피크가 정확히 ceiling 에 도달하게 됨
         
         //3. Release stage r[n]
-        //더 많이 감쇄해야 하는 경우
-        if (required < releaseState)
+        //if - 더 많이 감쇄해야 하는 경우
+        if (required < releaseState) //relaaseState 기본값 : 1.0f
             releaseState = required;
-        //감쇄량을 같거나 줄여도 되는 경우 - 이제 조금씩 압축했던걸 회복함
+        
+        //else - 감쇄량을 같거나 줄여도 되는 경우 - 이제 조금씩 압축했던걸 회복함
         //release 계수를 이용해 목표게인으로 서서히 회복
         else
             releaseState = required + releaseCoeff * (releaseState - required);
@@ -309,15 +325,20 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         //4. Sliding minimum over the lookahead window
         //최근 lookahead 윈도우 안의 releaseState 중 최솟값을 구함
         const float windowMin = slidingMin.process (releaseState);
+            //releaseState 를 slidingMin.process 의 x 값으로 넣어주어 head 값(유효범위 내에서 제일 작은 게인값)을 받아옴
+            //그게 window 내의 제일 작은 windowMin이 됨
         
         //5. Moving average 처리
         averageSum += (double) windowMin - (double) averageBuffer[(size_t) averagePos];
+            //averageBuffer : 평균낸 게인 저장하는 버퍼
+            //가장 오래된 값을 교체하는 방식 , 그리고 그 자리에 새로운 WindowMin 을 저장
         
         averageBuffer[(size_t) averagePos] = windowMin;
             //새 값을 버퍼에 저장
         
         averagePos = (averagePos + 1) % averageSize;
             //다음 위치로 이동하기 (원형버퍼를 사용하기 때문에 마지막 위치에 도달하면 다시 0으로 돌아감
+            //그 다음의 샘플에서는 버퍼의 그 다음위치의 값을 변형
         
         const float smoothedGain = (float) (averageSum / (double) averageSize);
             //전체 합계를 버퍼 크기로 나눔
@@ -327,6 +348,7 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
         blockMinGain = juce::jmin (blockMinGain, smoothedGain);
             //블록에서 가장 작은 게인 기록
             //현재 샘플에서 계산한 smooothedGain 과 지금까지 기록한 blockMinGain 중 더 작은 값을 선택함
+        //뒤에서 GR 로 보여줄 더 많이 감쇠된 양을 보여주기 위함
         
         //6.
         const int readPos = (delayWritePos + 1) % delaySize;
@@ -338,36 +360,73 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             //원형 버퍼에서 가장 오래된 샘플을 읽어오기 위한 위치
             //결과적으로 lookahead 샘플 수 만큼 지연된 오디오를 읽음
         
+            //delaySize로 나눈 나머지를 구해서 과거에 저장된 샘플을 가져옴
+        
         for (int ch = 0; ch < channels; ++ch)
         {
             const float delayed = delayBuffers[(size_t) ch][(size_t) readPos];
                 //앞에서 저장해 놓았던 오디오 샘플 읽어오기
-                //Lookahead 만큼 이전에 입력된 샘플(1.번 과정에서 입력해둠 .. = x 로)
+                //Lookahead 만큼 이전에 입력된 샘플
+                
             const float y = juce::jlimit (-ceilingLinear, ceilingLinear, delayed * smoothedGain);
+            //juce::jlimit(최솟값, 최댓값, 입력값); => 입력값이 범위를 벗어나면 그냥 최대/최소값이 되어버림
             
             buffer.getWritePointer (ch)[i] = y ;
+            //출력값을 입력샘플을 읽어왔던 그 buffer 에 최종출력 y 를 덮어씀
+            //별도의 출력용 AudioBuffer 를 새로 만들지 x
             
             blockOutputTruePeak = juce::jmax (blockOutputTruePeak,
-                                              meterDetectors[(size_t) ch].process (y));
+                  meterDetectors[(size_t) ch].process (y));
+            //현재 오디오 블럭에서의 출력된 True peak 중 가장 높은 값을 출력 -> 이걸 나중에 Output True Peak meter에 전달하기 위해 기록함
+            //process(y)는 출력 샘플을 내부 History에 저장하고 Oversampling FIR 연산을 통해 True Peak를 추정해.
         }
  
         delayWritePos = readPos;
+            //다음 샘플을 기록할 위치를 갱신
         
     }
     
+    
+    // .store() : atomic 변수에 값 저장
     currentGrDb.store (juce::Decibels::gainToDecibels (blockMinGain, -60.0f));
         //현재 오디오 블록의 모든 샘플을 처리한 다음에 한번 실행됨
         //-60.0f : 게인이 0일때 사용할 dB 값 지정 . 로그 계산에서 0은 표현할 수 없기 때문에 대신 -60.0f 를 반환함
         //.store -> GUI 에서 게인 감소량 미터 보여줄때 활용
+    //GR 가 갱신되는것이 이 코드에서는 하나의 블럭당 처리됨
     
+    
+    // .load() : atomic 변수의 값 읽기
     float current = outputTruePeak.load (std::memory_order_relaxed);
+        //현재의 outputTruePeak 값을 불러와서
     while (blockOutputTruePeak > current
-           && ! outputTruePeak.compare_exchange_weak (current, blockOutputTruePeak,
-                                                      std::memory_order_relaxed))
+           &&
+           ! outputTruePeak.compare_exchange_weak (current, blockOutputTruePeak,
+              std::memory_order_relaxed))
+        //기존의 값(current)보다 새로운 값(blockOutputTruePeak)이 더 큰지 확인
+        // && : 왼쪽 조건과 오른쪽 조건이 모두 참이여야 while문 내부를 반복
+        
+        //.compare_exchange_weak : 두 함수 비교하고, 조건에 맞으면 atomic 변수의 값을 교체 (조건을 확인하는과정에서 교체까지 하는 함수)
+        //current 와 OutputTruePeak 값을 비교하고 일치하면 outputTruePeak를 blockOutputTruePeak 로 교체 -> 성공하면 true
+            //실패하면 false 를 반환하고 => ! :
+        
+        // 다 Output True peak meter 의 Peak hold 기능을 구현하려 하는것
     {
     }
 
 }
+
+/*
+ std::memory_order_relaxed : atomic 연산이 다른 메모리작업들과 어떤 순서관계를 가져야 하는지 지정하는 옵션
+ 
+ 
+ outputTruePeak.compare_exchange_weak(
+     current,             // 기존에 예상하는 값
+     blockOutputTruePeak  // 새롭게 저장할 값
+ );
+ 
+ 
+ 
+ */
 
 /*
  next step

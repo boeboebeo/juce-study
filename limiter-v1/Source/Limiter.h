@@ -136,13 +136,18 @@ private:
     //size = lookahead + 1)
     std::vector<std::vector<float>> delayBuffers;
         //벡터 안에 벡터(채널마다 별도의 딜레이 버퍼를 만들기 위함)
+        //float 벡터를 여러개 저장하는 벡터
     int delayWritePos = 0;
         //함수 내에서 ++1하여서 그 자리를 한칸씩 옮길 예정
         //원형버퍼이기 때문에 %로 writePos 계산할 예정
     
     // Detection (input side) and metering (output side), one per channel
     std::vector<TruePeakDetector> detectors;
+        //Input True peak 측정
     std::vector<TruePeakDetector> meterDetectors;
+        //Output True peak 측정
+    
+    //위의 각 detector 의 내부에는 이전 샘플을 보관하는 history와 현재위치를 나타내는 pos 가 있음 (객체가 들어있는 벡터)
     
     //Gain-path state
     float releaseState = 1.0f;  //위 주석설명에서의 r[n-1]. 바로 이전의 샘플 지점
@@ -169,6 +174,8 @@ private:
     
     std::atomic<float> currentGrDb { 0.0f };
     std::atomic<float> outputTruePeak { 0.0f };
+    //atomic<float>으로 여러 스레드가 접근할때 원자적인 읽기/쓰기를 지원함
+    
     
     
 };

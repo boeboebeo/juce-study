@@ -191,3 +191,4 @@ void LimiterAudioProcessorEditor::resized()
     layoutKnob (ceilingSlider,   ceilingLabel);
     layoutKnob (releaseSlider,   releaseLabel);
 }
+
