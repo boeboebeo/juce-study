@@ -16,6 +16,9 @@ LimiterAudioProcessorEditor::LimiterAudioProcessorEditor (LimiterAudioProcessor&
     inputGainAttachment = std::make_unique<SliderAttachment> (state, "inputGain", inputGainSlider);
     ceilingAttachment   = std::make_unique<SliderAttachment> (state, "ceiling",   ceilingSlider);
     releaseAttachment   = std::make_unique<SliderAttachment> (state, "release",   releaseSlider);
+    
+    addAndMakeVisible (truePeakButton);
+    truePeakAttachment = std::make_unique<ButtonAttachment> (state, "truePeak", truePeakButton);
 
     setSize (540, 280);
     startTimerHz (30);
@@ -66,7 +69,12 @@ juce::Rectangle<int> LimiterAudioProcessorEditor::getTruePeakMeterBounds() const
 
 //==============================================================================
 void LimiterAudioProcessorEditor::timerCallback()
+
 {
+    
+    //The ceiling is a true-peak ceiling (dBTP) only while true-peak limiting is ON
+    const bool truePeakOn = processor.apvts.getRawParameterValue("truePeak")->load() > 0.5f;
+    ceilingLabel.setText (truePeakOn ? "Ceiling (dBTP)" : "Ceiling (dBFS)", juce::dontSendNotification);
     // Gain reduction: display-only smoothing so the bar is readable.
     const float grDb = processor.getCurrentGainReductionDb();
     displayedGrDb += 0.3f * (grDb - displayedGrDb);
@@ -177,6 +185,8 @@ void LimiterAudioProcessorEditor::resized()
     auto area = getLocalBounds().reduced (10);
     area.removeFromTop (28);    // title
     area.removeFromRight (110); // meter column + gap
+    
+    truePeakButton.setBounds (area.removeFromBottom (24).removeFromLeft(170));
 
     const int knobWidth = area.getWidth() / 3;
 

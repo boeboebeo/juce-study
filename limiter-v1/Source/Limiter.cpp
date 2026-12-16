@@ -185,6 +185,9 @@ void Limiter::reset()
          └── [1] Right 채널 버퍼
      */
     
+    for (auto& d : detectors)      d.reset();
+    for (auto& d : meterDetectors) d.reset();
+    
     delayWritePos = 0;
         //지연버퍼의 위치 (다음 오디오 샘플을 기록할 위치)
         //delayBuffers 에서의 위치 -> lookahead 때문에 오디오를 잠시 저장해놨다가 출력해야 해서 사용함
@@ -292,15 +295,30 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
                 //기존 peak(위에있는 변수)와 현재 샘플의 절댓값 중 큰 값을 선택
                 //L, R 중 큰 값을 선택하기 위해서 (Stereo-linked Peak detection)
             //delayWritePos : .h 파일에 우선 맨처음에 = 0; 이라고 초기화 되어있음
+            
+            //1-2. true peak 계산
+    //            truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
+    // 아래의 true peak on/off 때문에 지움
+                //.h => std::vector<TruePeakDetector> detectors; 이렇게 선언되어있는데, 이건 결국 TruePeakDetector 객체들을 저장하는 벡터이기때문에 .process 를 실행하면 TruePeakDetector 클래스에 정의된 process()가 실행됨
                 
-            
-            
-        //1-2. true peak 계산 
-            truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
-            //.h => std::vector<TruePeakDetector> detectors; 이렇게 선언되어있는데, 이건 결국 TruePeakDetector 객체들을 저장하는 벡터이기때문에 .process 를 실행하면 TruePeakDetector 클래스에 정의된 process()가 실행됨
-
-
+            if (truePeakLimiting)
+            {
+                truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
+            }
+            else
+            {
+                detectors[(size_t) ch].push (x);
+                truePeak = juce::jmax (truePeak, detectors[(size_t) ch].samplePeakAtGroupDelay());
+            }
+//            truePeak = juce::jmax(truePeak, detectors[(size_t) ch].process(x));
+//                
         }
+            
+            
+
+
+
+     
         
         //2. Required gain g[n]:
         const float required = (truePeak > ceilingLinear) ? (ceilingLinear / truePeak) : 1.0f;

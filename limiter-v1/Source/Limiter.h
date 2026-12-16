@@ -91,6 +91,8 @@ public:
     void setInputGain (float newInputGainDb);
     void setCeiling (float newCeilingDb);
     void setRelease (float newReleaseMs);
+    //true peak on/off toggle 추가
+    void setTruePeakLimiting (bool shouldBeOn) noexcept { truePeakLimiting = shouldBeOn; }
     
     //fixed after prepare(); 호스트 DAW에 getLatencySamples()를 통해 알려줘야 함
     int getLatencySamples() const noexcept { return lookaheadSamples; }
@@ -121,6 +123,9 @@ private:
     float inputGainDb = 0.0f;
     float ceilingDb = -1.0f;
     float releaseMs = 100.0f;
+    bool truePeakLimiting = true;
+        // ON : 4x oversampled detection
+        // OFF : sample-peak detection
     
     //내부처리에 필요한 변수들
     float ceilingLinear = 1.0f;

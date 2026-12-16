@@ -101,6 +101,27 @@ static constexpr int groupDelaySamples = halfLengthSamples;
             //FIR 연산에서는 과거 입력도 참조하므로 <- 처음 필터를 실행할때는 과거 샘플이 존재하지 않으므로 과거 샘플이 없다는 것을 표현하기 위해 0으로 초기화
         pos = 0;
     }
+    
+// added for the true-peak ON/OFF switch
+//push : store one sample WITHOUT running the FIR (one store). Used while true-peak limiting if OFF
+    //so the history stays valid and switching it ON later has no start-up glitch
+inline void push (float x) noexcept
+    {
+        pos = (pos + 1) & historyMask;
+        history[(size_t) pos] = x;
+    }
+    
+//samplePeakAtGroupDelay() : |x[n - groupDelay]|
+//this is exactly what phase 0 of the polypahse
+    //FIR returns (centre tap = 1, all other phase-0 taps are sinc zeros) without running the FIR
+inline float samplePeakAtGroupDelay() const noexcept
+    {
+        return std::abs (history[(size_t) ((pos - groupDelaySamples) & historyMask)]);
+    }
+    // & history : - 값이 나올때 원형 버퍼의 범위에서 벗어나지 않게 해줌
+    // 비트연산자 AND => 모듈로 연산처럼 작동함 
+    
+    
 
 // Feed one sample : returns the largest |value| among the 4 interpolated points that belong to step
 // they sit at waveform times (n - 12) + p/4, p = 0..3)
@@ -116,7 +137,7 @@ inline float process (float x) noexcept
     history[(size_t) pos] = x;
     //history : 과거의 입력샘플들을 저장해두는 공간
     //FIR 이 과거 샘플 25개를 기억해두는 메모리
-        //Truepeak off 상태에서도 push() 로 계속 채워서 on 으로 돌아와도 오류없게 함 
+        //Truepeak off 상태에서도 push() 로 계속 채워서 on 으로 돌아와도 오류없게 함
     
     float peak = 0.0f;
         //피크 저장 변수

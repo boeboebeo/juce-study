@@ -39,6 +39,10 @@ private:
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<SliderAttachment> inputGainAttachment, ceilingAttachment, releaseAttachment;
+    
+    juce::ToggleButton truePeakButton { "True Peak Limiting" };
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+        std::unique_ptr<ButtonAttachment> truePeakAttachment;
 
     // Display-only state
     float displayedGrDb = 0.0f;

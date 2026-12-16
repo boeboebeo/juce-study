@@ -43,6 +43,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LimiterAudioProcessor::creat
         juce::NormalisableRange<float> (5.0f, 1000.0f, 1.0f, 0.4f), 100.0f));
         //0.4f : skew 값
         //파라미터의 정규화된 값과 실제 값 사이의 매핑 곡선을 조정함
+    
+    //ON : ceiling is a TRUE-peak ceiling(dBTP)
+    //OFF : ceiling applies to sample values (dBFS)
+    
+    params.push_back (std::make_unique<juce::AudioParameterBool> ("truePeak", "True Peak", true));
 
     return { params.begin(), params.end() };
 }
@@ -81,6 +86,7 @@ void LimiterAudioProcessor::updateLimiterParameters()
     limiter.setInputGain (apvts.getRawParameterValue ("inputGain")->load());
     limiter.setCeiling   (apvts.getRawParameterValue ("ceiling")->load());
     limiter.setRelease   (apvts.getRawParameterValue ("release")->load());
+    limiter.setTruePeakLimiting (apvts.getRawParameterValue ("truePeak")->load() > 0.5f);
 }
 
 void LimiterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
