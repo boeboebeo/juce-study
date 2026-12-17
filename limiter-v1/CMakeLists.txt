@@ -39,8 +39,8 @@ PRIVATE
 	Source/PluginProcessor.cpp
 	Source/PluginProcessor.h
 	Source/PluginEditor.cpp
-	Source/PluginEditor.h)
-	
+	Source/PluginEditor.h
+	Source/LoudnessMeter.h)	
 
 
 target_link_libraries(limiter-v1
