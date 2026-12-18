@@ -40,7 +40,7 @@
  
         //전력은 진폭의 제곱에 비례
         //energy E 가 평균 제곱에 기반한 에너지값이기 떄문에, 10 * log10을 사용
-        //LUFS 는 K-weighting 을 거친 신호읲 평균 제곱 에너지를 기반으로 하므로 10log10 사용 
+        //LUFS 는 K-weighting 을 거친 신호읲 평균 제곱 에너지를 기반으로 하므로 10log10 사용
  
     (-0.691 : BS.1770에서 사용하는 보정 상수. K-weighting filter 가 1kHz에서 올려주는 양을 상쇄.)
     (평균은 반드시 선형 영역에서 내야하기때문에, 마지막에 로그처리.
@@ -59,3 +59,70 @@
     근데, 그걸 배열에 계속 쌓으면 메모리가 한없이 늘고, audio 스레드에서 할당이 생김.
     또, 상대게이트는 먼저 평균을 구해 문턱을 정하고, 그 문턱 위만 다시 평균하는 두번의 패스가 필요하다.
  */
+
+#pragma once
+
+#include <JuceHeader.h>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <vector>
+
+
+//=================================================================
+//One biquad section, transposed direct form 2, double precision(float 대신 double 을 사용)
+//the 38Hz high-pass has poles very close to z = 1, so float would lose accuracy
+    //double 이 더 많은 유효자릿수를 제공하므로, 극점이 단위원에 가까운 필터를 계산할때 수치적인 안정성을 제공
+
+struct LoudnessBiquad
+    //struct : 사용자 정의 자료형 (LoudnessBiquad 라는 자료형을 직접 만드는 것)
+    //LoudnessBiquad filter; <= 이렇게 객체를 생성할 수 있음
+{
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+        //b:입력신호 적용 계수, a:출력신호의 피드백에 적용되는 계수
+    double z1 = 0.0, z2 = 0.0;
+        //z:이전 계산의 일부를 저장해두는 중간 기억값 (입력, 출력 샘플 자체는 아님. 계산중간에 나온 값)
+        //이전 샘플의 영향이 현재 계산에 얼마나 반영되어야 하는지를 담는 내부 상태 값
+    
+    inline double process (double x) noexcept
+    //오디오 샘플 하나(x)를 입력받아 필터링 된 샘플 하나(y)를 반환하는 함수
+    //y[n] = b0*x[n] + z1*[n]
+    //[n] = 현재 시점(sample index)
+    {
+        const double y = b0 * x + z1; //현재 출력 계산
+        
+        z1 = b1 * x - a1 * y + z2;  //다음 샘플을 위한 첫번째 상태 계산
+        //z1[n+1] = b1*x[n] - a1*y[n] + z2[n] <-현재시점에 가지고 있는 z2 상태값
+        
+        z2 = b2 * x - a2 * y;   //다음 샘플을 위한 두번째 상태 계산
+        //z2[n+2] = b2*x[n] - a2y[n]
+        
+        //z1, z2 는 현재 샘플의 계산에 사용한 뒤 새로운 값으로 갱신됨
+        return y;
+    }
+    
+    //외부에서 double output = filter.process(input); <= 이렇게 사용할 수 있음
+    
+    void clear() noexcept { z1 = z2 = 0.0; }
+    //필터 내부상태(이전 샘플 처리하면서 기억했던 값) 다시 초기화
+};
+
+
+//========================================================================
+class LoudnessMeter
+{
+public:
+    //Value shown for "no signal" (also the floor of every reading)
+    static constexpr float silenceLufs = -120.0f;
+    
+    
+    //Message thread / before playback.
+    //Allocates and computes filter coefficients.
+    void prepare (double sampleRate, int newNumChannels)
+    {
+        fs = sampleRate;
+        numChannels = juce::jmax(1, newNumChannels);
+        subBlockLength = juce::jmax(1, (int)std::lround(0.1*fs)); //100ms
+    }
+}
