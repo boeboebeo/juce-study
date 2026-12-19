@@ -123,6 +123,12 @@ public:
     {
         fs = sampleRate;
         numChannels = juce::jmax(1, newNumChannels);
-        subBlockLength = juce::jmax(1, (int)std::lround(0.1*fs)); //100ms
+        subBlockLength = juce::jmax(1, (int)std::lround(0.1 * fs)); //100ms
+        
+        channelWeights.assign ((size_t) numChannels, 1.0);
+        channels.assign ((size_t) numChannels, channelState());
+        subBlockSumSquares.assign ((size_t) numChannels, 0.0);
+        
+        
     }
 }
