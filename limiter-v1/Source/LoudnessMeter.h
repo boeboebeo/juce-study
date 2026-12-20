@@ -118,17 +118,191 @@ public:
     
     
     //Message thread / before playback.
-    //Allocates and computes filter coefficients.
+    //Allocates and computes filter coefficients. <= 위 LUFS 의 k-weighting filter 의 두 단계의 필터 계수를 계산한다.
+        //stage 1 : high-shelf filter
+        //stage 2 : low cut filter
+    
+    //메모리 할당이나 초기준비작업은 prepare() 에서 처리해서 실시간 오디오 처리 이전에 수행함
+    //실행 시간이 예측하기 어려운 작업들 포함
     void prepare (double sampleRate, int newNumChannels)
     {
         fs = sampleRate;
         numChannels = juce::jmax(1, newNumChannels);
         subBlockLength = juce::jmax(1, (int)std::lround(0.1 * fs)); //100ms
+            //std::lround : 실수를 가장 가까운 정수로 반올림
         
+        //아래 private 에 둘은 vector<double> 로 선언되어있음 (선언위치가 아래여도 상관x)
+        //channels만 => std::vector<ChannelState> channels;
         channelWeights.assign ((size_t) numChannels, 1.0);
-        channels.assign ((size_t) numChannels, channelState());
+        channels.assign ((size_t) numChannels, ChannelState());
         subBlockSumSquares.assign ((size_t) numChannels, 0.0);
         
+        for (auto& c : channels)    //=ChannelState& c : channels
+        {
+            makeKWeightingStage1 (fs, c.shelf);
+            makeKWeightingStage2 (fs, c.highPass);
+            
+            //channelState 객체는 channels[0] : shelf , highPass, channels[1] : shelf, highPass 이렇게 각각 두개의 필터 객체(LoudnessBiquad 자료형의 변수)를 가지고 있음
+            // c.shelf : c 라는 객체 안에 들어있는 shelf 라는 변수를 의미함
+                // . : 해당 객체가 가지고 있는 멤버에 접근할때 사용하는 연산자 (여기서는 멤버변수에 접근함)
+            // 아래의 makeKWeightingStage 함수에 LoudnessBiquad& f 라는 매개변수로 c.shelf 를 전달하는 것 (& : 복사하지 않고, 원본 객체를 참조함. 직접참조하므로, 그 자료형으로 만들어진 객체 내부의 값이 바뀜)
+        }
+        
+        histogramEnergySum.assign ((size_t) histogramBins, 0.0);
+        histogramCount.assign ((size_t) histogramBins, 0u);
+        
+        reset();
         
     }
+    
+    //per-chennel weight G_c of BS.1770 (L, R, C = 1.0; Ls, Rs = 1.41; LFE = 0)
+    //surround channel(Rs, Ls) 에 더 높은 가중치를 적용하고, LFE 채널은 측정에서 제외
+    //LUFS 측정시 특정 오디오 채널의 가중치를 설정하는 함수
+    void setChannelWeight (int channel, double weight) noexcept
+    {
+        if (channel >= 0 && channel < (int) channelWeights.size())
+            channelWeights[(size_t) channel] = weight;
+        
+        //setChannelWeight(1, 1.41); 이렇게 호출된다면, 1번채널의 가중치를 1.41로 변경하겠다는 뜻
+        //아래의 if 문은 이게 1이상의 유효한 채널인지(음수가 아닌지)
+        //그리고 실제 채널의 개수보다 작은 실제의 채널인지 파악하는 것
+        //ex. setChannelWeight(2, 1.41); 입력시
+            //=> channelWeights = {1.0, 1.0, 1.41, 1.0}; 이렇게 변경됨
+    }
+    
+    //full-reset (prepare, or a host reset)
+    //audio thread or while not processing
+    void reset() noexcept
+    {
+        for (auto& c : channels)
+        {
+            c.shelf.clear();
+            c.highPass.clear();
+        }
+        
+        std::fill (subBlockSumSquares.begin(), subBlockSumSquares.end(), 0.0);
+        samplesInSubBlock = 0;
+        
+        std::fill (energyRing.begin(), energyRing.end(), 0.0);
+        ringPos = 0;
+        
+        clearIntegrated();
+        cleanSubBlocks = 0;
+        // the ring really is "silence before the start" nothing stale
+        
+        publish();
+        
+    }
+    
+    //Thread safe. the GUI (reset button) or  the processor(transport change) asks, the audio thread executes at the start of the next process() call.
+    void requestIntegratedReset() noexcept { integratedResetRequested.store(true); }
+        //process() 에서 if (integratedResetRequested.exchange (false)) 이렇게 호출할 예정
+        //기존값이 true 였다면 조건문 실행됨
+        //만약 GUI reset버튼이 직접 clearIntegrated()를 실행한다면 aduio thread 는 데이터 계산 + 동시에 message thread 는 같은 데이터를 초기화하려 함 => 동시에 수정/읽는 문제 생성 (Data Race)
+            //그래서 std::atomic<bool> 사용으로 요청 플래그를 여러 스레드에서 안전하게 주고받음
+    
+    
+    //audio thread . measures the buffer; does not modify it
+    void process (const juce::AudioBuffer<float>& buffer) noexcept
+        //DAW 에서 512 개 samples 짜리 스테레오 오디오버퍼를 전달했다면
+            //L : channel 0 -> x[0], x[1] , ... x[511]
+            //R : channel 1 -> x[0], x[1] , ... x[511] 이렇게 전달받음
+        //const : 이 함수에서 원본 버퍼의 오디오데이터를 수정하지 않겠다는 의미
+    {
+        
+        //초기화 완료되었는지 확인
+        if (channels.empty()) //chanenls 이라는 컨테이너가 비어있는지 확인하는 함수
+            return; //prepare() has not been called yet
+            //return 을 만나면 process()함수 전체가 즉시 종료됨 (채널 데이터가 1개 이상 있다면)
+        
+        
+        //Integrated Loudness 초기화 요청 확인
+        if (integratedRequested.exchange(false)) //기존값이 true 라면 조건문 안으로 들어감 (false 라면 들어가지 않음) -> 플래그는 다시 false 로 바뀐다.
+        {
+            clearIntegrated();
+            cleanSubBlocks = -1;
+                //the sub-block that is running right now started before the reset
+            //finishSubBlock() 확인
+            publish();
+                //publish() 이 함수안에 momentaryLufs.store(value); 이런 코드가 있다면 std::atomic<float> 에 현재 momentary LUFS 값을 저장하겠다는 뜻
+                //GUI message Thread 가 그 값을 안전하게 읽어서 미터에 표시함
+        }
+        
+        
+        //처리할 채널수와 샘플수 확인
+        const int activeChannels = juce::jmin(buffer.getNumChannels(), numChannels);
+        const int numSamples = beffer.getNumSamples();
+        int done = 0;
+            //이번에 전달된 오디오 버퍼안에서 지금까지 처리한 샘플의 개수를 추적함
+        
+        
+        //work in segments that end exactly on a sub-block boundary. so the block size chosen by the host never changes the result
+        //오디오 버퍼를 서브 블록 경계에 맞춰 나누어 처리
+        while (done < numSamples)
+        {
+            const int take = juce::jmin(numSamples - done, subBlockLength - samplesInSubBlock);
+                //현재 버퍼의 크기와 서브블록의 크기 비교
+    /*
+     ex. 100ms 서브블록이라면 sr 48000 * 0.1 = 한 서브블록당 4800개의 샘플이 있음
+     
+        Buffer size (한번에 전달되는 샘플의 개수가 512 samples 라면
+            512 * 10 = 5120
+            서브블록 하나를 완성하기 위해서 여러개의 DAW 버퍼를 사용해야함
+            (반대로 DAW 버퍼가 서브블록보다 클 수 도 있음)
+     
+        => 두 가지 남은 샘플 중 작은쪽만큼 처리하는 것
+     */
+            //take : 이번 반복에서 실제로 처리할 샘플 수
+            
+            for (int ch = 0; ch < activeChannels; ++ch)
+            {
+                auto& state = channels[(size_t) ch];
+                    //해당 채널의 필터 상태를 가져오는 코드
+                const float* in = buffer.getReadPointer (ch) + done;
+                    //이번에 처리할 오디오 샘플의 시작 위치를 가리키는 포인터를 만듦
+                    //ex. 현재 done = 100이라면 buffer.getReadPointer(0) + 100 -> Left 채널의 100번째 샘플을 가리키게 됨
+                        //데이터가 있는 메모리 위치를 가리키는 포인터
+                
+                double sum = 0.0;
+                for (int i = 0; i < take; ++i)
+                {
+                    const double y = state.highPass.process(
+                                        state.shelf.process((double) in[i])
+                                                            );
+                    // 실제 K-weighting filter 처리와 에너지 계산하는 부분
+                    //in[i] = in[0], in[1], in[2] .... , in[155] 까지의 총 156개의 샘플을 처리하게 되는것 (if take = 156이면)
+                    //shelf filter 그리고 그 출력을 -> high-pass filter 에 입력시킴
+                    
+                    sum += y * y;
+                    //y[n]^2 => 제곱해서 그값들을 다 더함 (양수에너지로 누적)
+                }
+                
+                //A NaN/int in the input would stay in the filter memory forever.
+                //check once per segment (cheap) instead of once per sample (샘플 하나하나가 아니라, take 구간의 제곱합을 검사함)
+                if (! std::isfinite (sum))
+                    // ! : 만약 sum 이 NaN 이나 Infinity 면 아래 코드 실행해라 (유한한 숫자가 아니면)
+                {
+                    state.shelf.clear();
+                    state.highPass.clear();
+                    sum = 0.0;  //비정상적인 값이 발생했으므로 해당 구간의 에너지 누적값을 0으로 처리
+                }
+                
+                subBlockSumSquares[(size_t) ch] += sum;
+                //방금의 그 누적합을 서브블록 누적 변수에 더함
+                
+            }
+            
+            samplesInSubBlock += take;
+            done += take;
+            //처리위치, 서브블록 진행 상태 업데이트
+            
+            if (samplesInSubBlock == subBlockLength) //서브블록 완성되었는지 확인
+                finishSubBlock();   //완성되었다면 서브블록 마무리
+        }
+    }
+    
+    
+    
+    
+    
 }
