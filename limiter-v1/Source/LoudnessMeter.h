@@ -301,8 +301,87 @@ public:
         }
     }
     
+    //Any thread
+    float getMomentaryLufs() const noexcept { return momentaryLufs.load(); }
+    float getShortTermLufs() const noexcept { return shortTermLufs.load(); }
+    float getIntegratedLufs() const noexcept { return integratedLufs.load(); }
     
     
+    //K-weighting coefficients for any sample rate
+    //analog prototype + bilinear transform
+    
+    static void makeKWeightingStage1 (double sampleRate, LoudnessBiquad& f) noexcept
+    {
+        // Head-related high shelf: +4 dB above ~1.7 kHz.
+        // 단순히 1.68kHz 를 기준으로 고음을 올리는게 아니고, 정해진 주파수 응답을 가진 필터를 수학적으로 구현한다는 것
+        const double f0 = 1681.974450955533;    //아날로그 필터의 기준 주파수
+        const double gainDb = 3.999843853973347;
+        const double q = 0.7071752369554196;
+        
+        //일반적인 High-shelf 필터를 직접 설계하는거라면 f0 = 1681, gainDb = 4 처럼 간단하게 지정해도 되는데, 이 긴 소숫점음 ITU-R BS.1770 의 K-weighting filter 계수를 재현하기 위해서 정밀하게 지정한 값
+        //하드코딩 (직접 숫자나 문자열 써넣는것) <- 외부에서 받아오거나, 어떤 값을 계산하는것이 아니고
+
+        
+        //아날로그 프로토타입 -> 디지털 계수로 변환하는 부분
+        const double k = std::tan (kPi * f0 / sampleRate);
+        const double vh = std::pow (10.0, gainDb / 20.0);
+        const double vb = std::pow (vh, 0.4996667741545416);
+
+        const double a0 = 1.0 + k / q + k * k;
+        f.b0 = (vh + vb * k / q + k * k) / a0;
+        f.b1 = 2.0 * (k * k - vh) / a0;
+        f.b2 = (vh - vb * k / q + k * k) / a0;
+        f.a1 = 2.0 * (k * k - 1.0) / a0;
+        f.a2 = (1.0 - k / q + k * k) / a0;
+    }
+    
+    
+    static void makeKWeightingStage2 (double sampleRate, LoudnessBiquad& f) noexcept
+    {
+        // "RLB" high-pass, ~38 Hz.
+        const double f0 = 38.13547087602444;
+        const double q = 0.5003270373238773;
+
+        const double k = std::tan (kPi * f0 / sampleRate);
+        const double a0 = 1.0 + k / q + k * k;
+
+        f.b0 = 1.0;
+        f.b1 = -2.0;
+        f.b2 = 1.0;
+        f.a1 = 2.0 * (k * k - 1.0) / a0;
+        f.a2 = (1.0 - k / q + k * k) / a0;
+    }
+    
+    // energy -> LUFS, clamped to silenceLufs
+    static float energyToLufs (double energy) noexcept
+    {
+        if (energy <= 0.0)
+            return silenceLufs;
+        
+        return juce::jmax (silenceLufs, (float) (-0.691 + 10.0 * std::log10 (energy)));
+        //위에 static constexpr float silenceLufs = -120.0f; 라고 정의해둠
+    }
+    
+private:
+    static constexpr double kPi = 3.14159265358979323846;
+    
+    static constexpr int momentarySubBlocks = 4;  //0.4s = 400ms
+    static constexpr int shortTermSubBlocks = 30; //3s
+    
+    //Gating histogram : 0.01 LU bins from -70LUFS upward (the last bin also holds everything louder
+        //구간 하나의 폭은 0.01LU
+        //시작점은 -70LUFS
+    // 9000 * 0.01 = 90LU 표현
+        //-70부터 시작하니까 -70 + 90 = +20LUFS 까지의 범위 ( -70LUFS ~ +20LUFS )
+    
+    static constexpr double histogramFloorLufs = -70.0;
+    static constexpr double histogramBinWidth = 0.01;
+    static constexpr int histogramBins = 9000;
+    
+    struct ChannelState
+    {
+        LoudnessBiquad shelf, highPass;
+    };
     
     
 }
