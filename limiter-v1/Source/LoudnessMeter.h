@@ -119,8 +119,8 @@ public:
     
     //Message thread / before playback.
     //Allocates and computes filter coefficients. <= 위 LUFS 의 k-weighting filter 의 두 단계의 필터 계수를 계산한다.
-        //stage 1 : high-shelf filter
-        //stage 2 : low cut filter
+    //stage 1 : high-shelf filter
+    //stage 2 : low cut filter
     
     //메모리 할당이나 초기준비작업은 prepare() 에서 처리해서 실시간 오디오 처리 이전에 수행함
     //실행 시간이 예측하기 어려운 작업들 포함
@@ -129,7 +129,7 @@ public:
         fs = sampleRate;
         numChannels = juce::jmax(1, newNumChannels);
         subBlockLength = juce::jmax(1, (int)std::lround(0.1 * fs)); //100ms
-            //std::lround : 실수를 가장 가까운 정수로 반올림
+        //std::lround : 실수를 가장 가까운 정수로 반올림
         
         //아래 private 에 둘은 vector<double> 로 선언되어있음 (선언위치가 아래여도 상관x)
         //channels만 => std::vector<ChannelState> channels;
@@ -144,7 +144,7 @@ public:
             
             //channelState 객체는 channels[0] : shelf , highPass, channels[1] : shelf, highPass 이렇게 각각 두개의 필터 객체(LoudnessBiquad 자료형의 변수)를 가지고 있음
             // c.shelf : c 라는 객체 안에 들어있는 shelf 라는 변수를 의미함
-                // . : 해당 객체가 가지고 있는 멤버에 접근할때 사용하는 연산자 (여기서는 멤버변수에 접근함)
+            // . : 해당 객체가 가지고 있는 멤버에 접근할때 사용하는 연산자 (여기서는 멤버변수에 접근함)
             // 아래의 makeKWeightingStage 함수에 LoudnessBiquad& f 라는 매개변수로 c.shelf 를 전달하는 것 (& : 복사하지 않고, 원본 객체를 참조함. 직접참조하므로, 그 자료형으로 만들어진 객체 내부의 값이 바뀜)
         }
         
@@ -167,7 +167,7 @@ public:
         //아래의 if 문은 이게 1이상의 유효한 채널인지(음수가 아닌지)
         //그리고 실제 채널의 개수보다 작은 실제의 채널인지 파악하는 것
         //ex. setChannelWeight(2, 1.41); 입력시
-            //=> channelWeights = {1.0, 1.0, 1.41, 1.0}; 이렇게 변경됨
+        //=> channelWeights = {1.0, 1.0, 1.41, 1.0}; 이렇게 변경됨
     }
     
     //full-reset (prepare, or a host reset)
@@ -196,24 +196,24 @@ public:
     
     //Thread safe. the GUI (reset button) or  the processor(transport change) asks, the audio thread executes at the start of the next process() call.
     void requestIntegratedReset() noexcept { integratedResetRequested.store(true); }
-        //process() 에서 if (integratedResetRequested.exchange (false)) 이렇게 호출할 예정
-        //기존값이 true 였다면 조건문 실행됨
-        //만약 GUI reset버튼이 직접 clearIntegrated()를 실행한다면 aduio thread 는 데이터 계산 + 동시에 message thread 는 같은 데이터를 초기화하려 함 => 동시에 수정/읽는 문제 생성 (Data Race)
-            //그래서 std::atomic<bool> 사용으로 요청 플래그를 여러 스레드에서 안전하게 주고받음
+    //process() 에서 if (integratedResetRequested.exchange (false)) 이렇게 호출할 예정
+    //기존값이 true 였다면 조건문 실행됨
+    //만약 GUI reset버튼이 직접 clearIntegrated()를 실행한다면 aduio thread 는 데이터 계산 + 동시에 message thread 는 같은 데이터를 초기화하려 함 => 동시에 수정/읽는 문제 생성 (Data Race)
+    //그래서 std::atomic<bool> 사용으로 요청 플래그를 여러 스레드에서 안전하게 주고받음
     
     
     //audio thread . measures the buffer; does not modify it
     void process (const juce::AudioBuffer<float>& buffer) noexcept
-        //DAW 에서 512 개 samples 짜리 스테레오 오디오버퍼를 전달했다면
-            //L : channel 0 -> x[0], x[1] , ... x[511]
-            //R : channel 1 -> x[0], x[1] , ... x[511] 이렇게 전달받음
-        //const : 이 함수에서 원본 버퍼의 오디오데이터를 수정하지 않겠다는 의미
+    //DAW 에서 512 개 samples 짜리 스테레오 오디오버퍼를 전달했다면
+    //L : channel 0 -> x[0], x[1] , ... x[511]
+    //R : channel 1 -> x[0], x[1] , ... x[511] 이렇게 전달받음
+    //const : 이 함수에서 원본 버퍼의 오디오데이터를 수정하지 않겠다는 의미
     {
         
         //초기화 완료되었는지 확인
         if (channels.empty()) //chanenls 이라는 컨테이너가 비어있는지 확인하는 함수
             return; //prepare() has not been called yet
-            //return 을 만나면 process()함수 전체가 즉시 종료됨 (채널 데이터가 1개 이상 있다면)
+        //return 을 만나면 process()함수 전체가 즉시 종료됨 (채널 데이터가 1개 이상 있다면)
         
         
         //Integrated Loudness 초기화 요청 확인
@@ -221,11 +221,11 @@ public:
         {
             clearIntegrated();
             cleanSubBlocks = -1;
-                //the sub-block that is running right now started before the reset
+            //the sub-block that is running right now started before the reset
             //finishSubBlock() 확인
             publish();
-                //publish() 이 함수안에 momentaryLufs.store(value); 이런 코드가 있다면 std::atomic<float> 에 현재 momentary LUFS 값을 저장하겠다는 뜻
-                //GUI message Thread 가 그 값을 안전하게 읽어서 미터에 표시함
+            //publish() 이 함수안에 momentaryLufs.store(value); 이런 코드가 있다면 std::atomic<float> 에 현재 momentary LUFS 값을 저장하겠다는 뜻
+            //GUI message Thread 가 그 값을 안전하게 읽어서 미터에 표시함
         }
         
         
@@ -233,7 +233,7 @@ public:
         const int activeChannels = juce::jmin(buffer.getNumChannels(), numChannels);
         const int numSamples = beffer.getNumSamples();
         int done = 0;
-            //이번에 전달된 오디오 버퍼안에서 지금까지 처리한 샘플의 개수를 추적함
+        //이번에 전달된 오디오 버퍼안에서 지금까지 처리한 샘플의 개수를 추적함
         
         
         //work in segments that end exactly on a sub-block boundary. so the block size chosen by the host never changes the result
@@ -241,33 +241,33 @@ public:
         while (done < numSamples)
         {
             const int take = juce::jmin(numSamples - done, subBlockLength - samplesInSubBlock);
-                //현재 버퍼의 크기와 서브블록의 크기 비교
-    /*
-     ex. 100ms 서브블록이라면 sr 48000 * 0.1 = 한 서브블록당 4800개의 샘플이 있음
-     
-        Buffer size (한번에 전달되는 샘플의 개수가 512 samples 라면
-            512 * 10 = 5120
-            서브블록 하나를 완성하기 위해서 여러개의 DAW 버퍼를 사용해야함
-            (반대로 DAW 버퍼가 서브블록보다 클 수 도 있음)
-     
-        => 두 가지 남은 샘플 중 작은쪽만큼 처리하는 것
-     */
+            //현재 버퍼의 크기와 서브블록의 크기 비교
+            /*
+             ex. 100ms 서브블록이라면 sr 48000 * 0.1 = 한 서브블록당 4800개의 샘플이 있음
+             
+             Buffer size (한번에 전달되는 샘플의 개수가 512 samples 라면
+             512 * 10 = 5120
+             서브블록 하나를 완성하기 위해서 여러개의 DAW 버퍼를 사용해야함
+             (반대로 DAW 버퍼가 서브블록보다 클 수 도 있음)
+             
+             => 두 가지 남은 샘플 중 작은쪽만큼 처리하는 것
+             */
             //take : 이번 반복에서 실제로 처리할 샘플 수
             
             for (int ch = 0; ch < activeChannels; ++ch)
             {
                 auto& state = channels[(size_t) ch];
-                    //해당 채널의 필터 상태를 가져오는 코드
+                //해당 채널의 필터 상태를 가져오는 코드
                 const float* in = buffer.getReadPointer (ch) + done;
-                    //이번에 처리할 오디오 샘플의 시작 위치를 가리키는 포인터를 만듦
-                    //ex. 현재 done = 100이라면 buffer.getReadPointer(0) + 100 -> Left 채널의 100번째 샘플을 가리키게 됨
-                        //데이터가 있는 메모리 위치를 가리키는 포인터
+                //이번에 처리할 오디오 샘플의 시작 위치를 가리키는 포인터를 만듦
+                //ex. 현재 done = 100이라면 buffer.getReadPointer(0) + 100 -> Left 채널의 100번째 샘플을 가리키게 됨
+                //데이터가 있는 메모리 위치를 가리키는 포인터
                 
                 double sum = 0.0;
                 for (int i = 0; i < take; ++i)
                 {
                     const double y = state.highPass.process(
-                                        state.shelf.process((double) in[i])
+                                                            state.shelf.process((double) in[i])
                                                             );
                     // 실제 K-weighting filter 처리와 에너지 계산하는 부분
                     //in[i] = in[0], in[1], in[2] .... , in[155] 까지의 총 156개의 샘플을 처리하게 되는것 (if take = 156이면)
@@ -320,13 +320,13 @@ public:
         
         //일반적인 High-shelf 필터를 직접 설계하는거라면 f0 = 1681, gainDb = 4 처럼 간단하게 지정해도 되는데, 이 긴 소숫점음 ITU-R BS.1770 의 K-weighting filter 계수를 재현하기 위해서 정밀하게 지정한 값
         //하드코딩 (직접 숫자나 문자열 써넣는것) <- 외부에서 받아오거나, 어떤 값을 계산하는것이 아니고
-
+        
         
         //아날로그 프로토타입 -> 디지털 계수로 변환하는 부분
         const double k = std::tan (kPi * f0 / sampleRate);
         const double vh = std::pow (10.0, gainDb / 20.0);
         const double vb = std::pow (vh, 0.4996667741545416);
-
+        
         const double a0 = 1.0 + k / q + k * k;
         f.b0 = (vh + vb * k / q + k * k) / a0;
         f.b1 = 2.0 * (k * k - vh) / a0;
@@ -341,10 +341,10 @@ public:
         // "RLB" high-pass, ~38 Hz.
         const double f0 = 38.13547087602444;
         const double q = 0.5003270373238773;
-
+        
         const double k = std::tan (kPi * f0 / sampleRate);
         const double a0 = 1.0 + k / q + k * k;
-
+        
         f.b0 = 1.0;
         f.b1 = -2.0;
         f.b2 = 1.0;
@@ -369,10 +369,10 @@ private:
     static constexpr int shortTermSubBlocks = 30; //3s
     
     //Gating histogram : 0.01 LU bins from -70LUFS upward (the last bin also holds everything louder
-        //구간 하나의 폭은 0.01LU
-        //시작점은 -70LUFS
+    //구간 하나의 폭은 0.01LU
+    //시작점은 -70LUFS
     // 9000 * 0.01 = 90LU 표현
-        //-70부터 시작하니까 -70 + 90 = +20LUFS 까지의 범위 ( -70LUFS ~ +20LUFS )
+    //-70부터 시작하니까 -70 + 90 = +20LUFS 까지의 범위 ( -70LUFS ~ +20LUFS )
     
     static constexpr double histogramFloorLufs = -70.0;
     static constexpr double histogramBinWidth = 0.01;
@@ -383,5 +383,238 @@ private:
         LoudnessBiquad shelf, highPass;
     };
     
+    //Called once per 100ms of audio
+    void finishSubBlock() noexcept
+    {
+        //1. channel-weighted mean-sqaure energy of this sub-block
+        double energy = 0.0;
+        
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            energy += channelWeights[(size_t) ch] * subBlockSumSquares[(size_t) ch] / (double) subBlockLength;
+            //해당채널의 가중치와 샘플 제곱값의 합을 곱함 그리고 샘플 수 로 나눈다.
+            sumBlockSumSquares[(size_t) ch] = 0.0;
+            //다음 서브블록을 위해 초기화
+        }
+        
+        samplesInSubBlock = 0;
+        
+        energyRing[(size_t) ringPos] = energy;
+        //방금 계산한 energy를 energyRing 의 현재위치(ringPos)에 저장하고,
+        //ringPos 를 다음 위치로 옮김 (아래)
+        ringPos = (ringPos + 1) % shortTermSubBlocks;
+        if (cleanSubBlocks < 1000000)   //카운터가 너무 커지지 않게 상한을 둠 (누적횟수가 비정상적으로 커지는 상황 대비)
+            ++cleanSubBlocks;
+        
+        
+        //2. Momentary (last 4) and short-term (last 30) are plain means of the ring.
+        const double momentaryEnergy = meanOfLast (momentarySubBlocks);
+        const double shortTermEnergy = meanOfLast (shortTermSubBlocks);
+        
+        
+        //3.the 400ms block that just completed is one gating block of the integrated measurement. it is only valid when all 4 of its sub-blocks are real data
+        if (cleanSubBlocks >= momentarySubBlocks && momentaryEnergy > 0.0)
+            //우선 subBlock 4개이상은 되어야 Integrated 이상을 계산하기 시작
+        {
+            //방금 완성된 400ms 블록 하나의 loudness
+            const double blockLufs = -0.691 + 10.0 * std::log10(momentaryEnergy);
+            
+            //-70LUFS보다 높은 값만 Integrated 계산에 사용
+            if (blockLufs > histogramFloorLufs)      // absolute gate, -70 LUFS
+            {
+                //std::floor() - 내림 수행
+                const int bin = juce::jlimit (0, histogramBins - 1,
+                                              (int) std::floor ((blockLufs - histogramFloorLufs) / histogramBinWidth));
+                
+                histogramEnergySum[(size_t) bin] += momentaryEnergy;
+                histogramCount[(size_t) bin] += 1u; //부호없는(unsigned) int 타입의 숫자 1 (카운트는 음수가 될일은 없으니까)
+            }
+        }
+        momentaryLufs.store (energyToLufs (momentaryEnergy));
+        shortTermLufs.store (energyToLufs (shortTermEnergy));
+        integratedLufs.store (computeIntegratedLufs());
+    }
     
-}
+    // Mean of the n most recent sub-block energies (the ring is zero-filled at reset,
+    // which is the same as "silence before the start").
+    //momentarySubBlocks = 4, shortTermSubBlocks = 30
+    //위에서 const double momentaryEnergy = meanOfLast (momentarySubBlocks); 이렇게 호출함
+    double meanOfLast (int n) const noexcept
+    {
+        double sum = 0.0;
+        for (int i = 1; i <= n; ++i)
+            sum += energyRing[(size_t) ((ringPos - i + shortTermSubBlocks) % shortTermSubBlocks)];
+        //다음에 ringPos 에 기록할 위치가 3이라면
+        //3 - 1 + shortTermSubBlocks(30) / 30 = index 2 의 값
+        //(3 - 2 + 30) / 30 = index 1 의 값
+        //(3 - 3 + 30) / 30 = index 0 의 값
+        //(3 - 4 + 30) / 30 = index 29의 값 ... 이렇게 현재 포지션의 전 30개를 불러옴
+        return sum / (double) n;
+        //그 다 더해진것을 subBlocks 개수 만큼 나눔
+    }
+    
+    //Two stage gating over the histogram
+    float computeIntegratedLufs() const noexcept
+    {
+        double energyAll = 0.0;
+        std::uint64_t countAll = 0;
+        
+        for (int i = 0; i < histogramBins; ++i)
+        {
+            energyAll += histogramEnergySum[(size_t) i]; //i 번째 빈의 에너지 다 더함
+            countAll += histogramCount[(size_t) i]; //i번째 카운트 다 더함
+            
+            //모든 bin 의 값을 합쳐서 Relative Gate 의 기준값을 구하려고 함
+        }
+        
+        if (countAll == 0)
+            return silenceLufs;
+        
+        //Relative gate: 10 LU below the mean of everything that passed the absolute gate
+        
+        const double relativeGateLufs = -0.691 + 10.0 * std::log10 (energyAll / (double) countAll) - 10.0;
+        //전체평균보다 -10LU 구간은 사용하지 않으려고 함
+        
+        //First bin whose centre is above the relative gate.
+        const int first = juce::jmax(0, (int) std::floor(
+                                                         (relativeGateLufs - histogramFloorLufs) / histogramBinWidth - 0.5) + 1);
+        //위에서 계산한 relativeGateLufs
+        //Bin 의 중심을 기준으로 계산하기 때문에 -0.5 하고, 마지막에 +1 해서 첫번째 bin으로 사용함
+        
+        double energyGated = 0.0;
+        std::uint64_t countGated = 0;
+        
+        //위에서 계산한 first bin 이 LUFS 계산에 들어가는 first bin 이 됨
+        for (int i = first; i < histogramBins; ++i)
+        {
+            energyGated += histogramEnergySum[(size_t) i];
+            countGated += histogramCount[(size_t) i];
+        }
+        
+        if (countGated == 0)
+            return silenceLufs;
+        
+        return energyToLufs (energyGated / (double) countGated);
+        //각 bin 의 에너지 합계를 모두 더하고, 각 bin 에 들어있는 데이터 개수도 모두 더한 다음, 두 합계를 나누면 전체 데이터의 평균이 나옴
+    }
+    
+    void clearIntegrated() noexcept
+    {
+        std::fill (histogramEnergySum.begin(), histogramEnergySum.end(), 0.0);
+        std::fill (histogramCount.begin(), histogramCount.end(), 0u);
+        
+    }
+    
+    void publish() noexcept
+    {
+        momentaryLufs.store(energyToLufs (meanOfLast (momentarySubBlocks)));
+        shortTermLufs.store(energyToLufs (meanOfLast (shortTermSubBlocks)));
+        integratedLufs.store(computeIntegratedLufs());
+    }
+    
+    //========================================================================
+    double fs = 48000.0;
+    int numChannels = 2;
+    int subBlockLength = 4800;
+    int samplesInSubBlock = 0;
+    
+    std::vector<ChannelState> channels;
+    std::vector<double> channelWeights;
+    std::vector<double> subBlockSumSquares;
+    
+    std::vector<double> energyRing = std::vector<double> ((size_t) shortTermSubBlocks, 0.0);
+    int ringPos = 0;
+    int cleanSubBlocks = 0;
+    
+    std::vector<double> histogramEnergySum;
+    std::vector<std::uint32_t> histogramCount;
+    
+    std::atomic<bool> integratedResetRequested { false };
+    //처음에는 초기화 요청이 없으므로 false로 시작 후 -> true 신호들어오면 초기화 수행
+    std::atomic<float> momentaryLufs { silenceLufs };
+    std::atomic<float> shortTermLufs { silenceLufs };
+    std::atomic<float> integratedLufs { silenceLufs };
+    //float을 원자적으로 읽고쓸수있게 해주는 타입 (여러 스레드가 같은 값에 접근할때 사용되는 기능)
+    //{silenceLufs} <- 이 변수의 초기값을 silenceLufs로 지정한다는 뜻
+    
+};
+
+
+//========================================================================
+//DAW 의 재생상태(transport)가 바뀔 때 Integrated LUFS 측정을 언제 처음부터 다시 시작할지 결정하는 로직
+//Transport : DAW 의 재생, 정지, 재생위치 등을 제어하는 기능
+//  - stop -> play : restart (이전 재생에서 integrated LUFS 가 -14LUFS 였어도, 다시 재생할때는 이전 측정 이력을 초기화하고 새롭게 누적)
+//   - play, and the position is not where the previous block ended
+//     (the user moved the playhead, or a loop wrapped around) : restart (재생위치가 불연속적일때도 측정 다시 시작)
+//일부 호스트 DAW 가 재생위치 정보를 제공하지 않더라도, 정지->재생으로 전환되는 것은 감지할 수 있으므로 그때는 측정을 재시작함
+
+class TransportResetDetector
+    //true : Integrated LUFS 초기화
+    //false : 기존측정 계속
+{
+public:
+    //returns true when the integrated loudness should be restarted for this block.
+    bool update (bool isPlaying, bool hasPosition, std::int64_t timeInSamples, int numSamples) noexcept
+    //processBlock()에서 처리하는 샘플 수 : numSamples
+    {
+        bool restart = false;
+        
+        if (isPlaying) //DAW 재생중일때 내부의 초기화 조건 검사, 정지중이면 restart는 그대로 false 이다
+        {
+            if (! wasPlaying)   //재생중인데, 전에는 재생되고 있지 않았다면 true
+                restart = true;
+            else if (hasPosition && havePosition
+                && std::llabs (timeInSamples - expectedNextPosition) > toleranceSamples)
+                restart = true;
+                // std::llabs : 정수 절댓값 구하는 함수
+            
+            //hasPositon : 현재블록의 DAW의 재생위치 정보를 얻었는지?
+            //havePosition : 이전블록의 DAW의 재생위치 정보를 얻었는지?
+                //isPlaying : 현재블록에서 재생중인지?
+                //wasPlaying : 이전블록에서 재생중인지?
+            
+        }
+        
+        wasPlaying = isPlaying;
+        havePosition = hasPosition;
+        expectedNextPosition = timeInSamples + numSamples;
+        //위 세줄때문에 이 클래스는 이전 블록의 상태를 기억할 수 있음
+        //블록의 크기가 512 이고, 이전 블록이 512 에서 시작했다면(timeInSamples), 예상위치는 1024여야 함
+
+        return restart;
+    
+    }
+    
+    /*
+     if (transportResetDetector.update (
+             isPlaying,
+             hasPosition,
+             timeInSamples,
+             buffer.getNumSamples()))
+     {
+         integratedLoudness.reset();
+     }
+     //위와 같이 호출되었을때 restart 가 false or true 여부에 따라서 초기화 여부 결정됨
+     */
+    
+    void reset() noexcept
+    {
+        wasPlaying = false;
+        havePosition = false;
+        expectedNextPosition = 0;
+    }
+    //TransportResetDetector 자체의 기억을 초기상태로 돌림
+    //최초재생시작, 재생중 다른 위치로 이동, 정지버튼 누름, 위치정보없이 계속 재생등의 상황에 초기화함 
+    
+private:
+    static constexpr std::int64_t toleranceSamples = 64;
+    // ignore host rounding, catch real jumps
+    // 예상위치와 실제위치가 조금 다르더라도, 바로 초기화 하지 않도록 허용오차를 둠 (허용범위 64 samples)
+    
+    
+    bool wasPlaying = false;
+    bool havePosition = false;
+    std::int64_t expectedNextPosition = 0;
+};
+
+
