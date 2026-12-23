@@ -310,6 +310,8 @@ void Limiter::processBlock (juce::AudioBuffer<float>& buffer)
             if (truePeakLimiting)
             {
                 truePeak = juce::jmax (truePeak, detectors[(size_t) ch].process (x));
+                //detectors[ch].process(x) : 이건 truepeak limiting 전 검출용
+                //meterdetectors[ch].process(y) : 이건 truepeak limiting 후 검출용 -> 그래서 FIR 연산이 두번이 필요함 
             }
             else
             {
