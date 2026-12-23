@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "Limiter.h"
+#include "LoudnessMeter.h"
 
 class LimiterAudioProcessor : public juce::AudioProcessor
 {
@@ -56,6 +57,16 @@ public:
     //Largest OUTPUT true peak (linear) since the previous call (read-and-reset)
     float consumeOutputTruePeak() { return limiter.consumeOutputTruePeak(); }
     
+    //LUFS of the limiter OUTPUT (ITU-R BS.1770-4).
+    //-120 means to "no signal yet
+    float getMomentaryLufs() const { return loudnessMeter.getMomentaryLufs(); }
+    float getShortTermLufs() const { return loudnessMeter.getShortTermLufs(); }
+    float getIntegratedLufs() const { return loudnessMeter.getIntegratedLufs(); }
+    
+    //Restarts the integrated measurement (Reset button).
+    //sate to call from the GUI thread.
+    void resetIntegratedLoudness() { loudnessMeter.requestIntegratedReset(); }
+    
     
     
 private:
@@ -65,9 +76,13 @@ private:
         //static : 객체.createParamterLayout() 이렇게 함수를 안써도 됨, 객체없어도 됨!
     
     void updateLimiterParameters();
+    bool transportRequestsLoudnessReset (int numSamples);
+    //이게 어디에 있는거지?
     
     Limiter limiter;
         //위에서 #include "Limiter.h"를 표기했기 때문에 Limiter.h 내부의 클래스 형태의 새로운 객체를 만듦 (이름 : limiter)
+    LoudnessMeter loudnessMeter;
+    TransportResetDetector transportDetector;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LimiterAudioProcessor)
 

@@ -80,10 +80,12 @@ class Limiter
 {
 public:
     static constexpr float lookaheadMs = 5.0f;
-        //우선 lookaheadMs 를 5.0f 으로 고정
+        //우선 lookaheadMs 를 5.0f 으로 고정(240samples)
         //실제 리미터에서는 사용자가 선택할 값
         //static : 클래스의 모든 객체가 공유하는 클래스 변수임
         //constexpr : 컴파일 할때 고정되는 상수 (바꿀수없음)
+    //L : 큰 피크가 오기 L 샘플 전부터 게인을 조금씩 내려서 피크가 출력될때 정확히 목표 게인에 도달시킴
+    //L이 없으면 게인이 1.0 → 0.5로 한 샘플 만에 꺾여서 소리가 깨짐
     
     void prepare (double sampleRate, int maximumBlockSize, int numChannels);
     void reset();
@@ -95,7 +97,10 @@ public:
     void setTruePeakLimiting (bool shouldBeOn) noexcept { truePeakLimiting = shouldBeOn; }
     
     //fixed after prepare(); 호스트 DAW에 getLatencySamples()를 통해 알려줘야 함
-    int getLatencySamples() const noexcept { return lookaheadSamples; }
+    //DAW가 PDC하거나 할때 필요함
+    int getLatencySamples() const noexcept {
+//DBG("getLatencySamples = " << lookaheadSamples);
+        return audioDelaySamples; }
     //얘는 .cpp 에서 따로 정의안하고, 함수 내용 그냥 들어있음 (inline)
     //lookaheadSamples라는 변수는 private 변수이기 때문에 클래스 외부에서는 직접 접근할 수 없음 ex. limiter.lookaheadSamples <- 이렇게 접근 불가 (이렇게 하면 그 설정을 외부에서 limiter.lookaheadSamples = 5000; 이렇게 바꿔버릴 수도 있으니까)
     //public 으로 공개된 함수를 통해 접근해야한다. ex. limiter.getLatencySamples(); <- 이렇게 접근해야함(이렇게 getter 를 사용하면 외부에서 값을 읽을수만 있고 직접 변경할 수는 없음)

@@ -163,10 +163,16 @@ void Limiter::prepare(double sampleRate, int /*maximumBlockSize*/, int newNumCha
     updateReleaseCoefficient();
     //.h 의 private 첫 함수
     
+    DBG("lookaheadSamples = " << lookaheadSamples);
+    DBG("audioDelaySamples = " << audioDelaySamples);
+    DBG("delaySize = " << delaySize);
+    
     reset();
     //이건 slidingMimium 안에 있는 reset()말고,
     //Limiter class 안에 있는 reset() 이 호출되는것
     //this->reset()
+    
+    
 }
 
 void Limiter::reset()

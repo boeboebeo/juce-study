@@ -16,11 +16,17 @@ LimiterAudioProcessorEditor::LimiterAudioProcessorEditor (LimiterAudioProcessor&
     inputGainAttachment = std::make_unique<SliderAttachment> (state, "inputGain", inputGainSlider);
     ceilingAttachment   = std::make_unique<SliderAttachment> (state, "ceiling",   ceilingSlider);
     releaseAttachment   = std::make_unique<SliderAttachment> (state, "release",   releaseSlider);
-    
+
     addAndMakeVisible (truePeakButton);
     truePeakAttachment = std::make_unique<ButtonAttachment> (state, "truePeak", truePeakButton);
 
-    setSize (540, 280);
+    addAndMakeVisible (lufsAutoResetButton);
+    lufsAutoResetAttachment = std::make_unique<ButtonAttachment> (state, "lufsAutoReset", lufsAutoResetButton);
+
+    addAndMakeVisible (resetLufsButton);
+    resetLufsButton.onClick = [this] { processor.resetIntegratedLoudness(); };
+
+    setSize (680, 280);
     startTimerHz (30);
 }
 
@@ -48,6 +54,7 @@ juce::Rectangle<int> LimiterAudioProcessorEditor::getMeterColumnBounds() const
 {
     auto area = getLocalBounds().reduced (10);
     area.removeFromTop (28); // title
+    area.removeFromRight (lufsPanelWidth + 10); // LUFS panel + gap
     return area.removeFromRight (100);
 }
 
@@ -67,14 +74,29 @@ juce::Rectangle<int> LimiterAudioProcessorEditor::getTruePeakMeterBounds() const
     return column.removeFromRight (36);
 }
 
+// LUFS panel = far right. Layout (top to bottom): caption | bars | value | Reset button
+juce::Rectangle<int> LimiterAudioProcessorEditor::getLufsPanelBounds() const
+{
+    auto area = getLocalBounds().reduced (10);
+    area.removeFromTop (28); // title
+    return area.removeFromRight (lufsPanelWidth);
+}
+
+juce::Rectangle<int> LimiterAudioProcessorEditor::getLufsBarsBounds() const
+{
+    auto panel = getLufsPanelBounds();
+    panel.removeFromTop (18);      // caption row
+    panel.removeFromBottom (44);   // value row (18) + gap (4) + Reset button (22)
+    return panel;
+}
+
 //==============================================================================
 void LimiterAudioProcessorEditor::timerCallback()
-
 {
-    
-    //The ceiling is a true-peak ceiling (dBTP) only while true-peak limiting is ON
-    const bool truePeakOn = processor.apvts.getRawParameterValue("truePeak")->load() > 0.5f;
+    // The ceiling is a true-peak ceiling (dBTP) only while true-peak limiting is ON.
+    const bool truePeakOn = processor.apvts.getRawParameterValue ("truePeak")->load() > 0.5f;
     ceilingLabel.setText (truePeakOn ? "Ceiling (dBTP)" : "Ceiling (dBFS)", juce::dontSendNotification);
+
     // Gain reduction: display-only smoothing so the bar is readable.
     const float grDb = processor.getCurrentGainReductionDb();
     displayedGrDb += 0.3f * (grDb - displayedGrDb);
@@ -87,6 +109,11 @@ void LimiterAudioProcessorEditor::timerCallback()
     // Instant rise, fixed fall rate of 20 dB per second (30 Hz timer).
     truePeakBarDb = juce::jmax (peakDb, truePeakBarDb - 20.0f / 30.0f);
     truePeakHoldDb = juce::jmax (truePeakHoldDb, peakDb);
+
+    // LUFS
+    integratedLufs = processor.getIntegratedLufs();
+    shortTermLufs  = processor.getShortTermLufs();
+    momentaryLufs  = processor.getMomentaryLufs();
 
     repaint();
 }
@@ -178,15 +205,62 @@ void LimiterAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawFittedText (holdText,
                        tpArea.withY (tpArea.getBottom() + 2).withHeight (18).expanded (8, 0),
                        juce::Justification::centred, 1);
+
+    //--------------------------------------------------------------------------
+    // LUFS panel: Integrated | Short-term | Momentary, -50 .. 0 LUFS, fills upward
+    //--------------------------------------------------------------------------
+    {
+        const auto panel = getLufsPanelBounds();
+        const auto bars = getLufsBarsBounds();
+        const char* captions[3] = { "Int", "Short", "Mom" };
+        const float values[3] = { integratedLufs, shortTermLufs, momentaryLufs };
+        constexpr int barWidth = 36;
+        constexpr int barGap = 6;
+
+        for (int i = 0; i < 3; ++i)
+        {
+            auto bar = juce::Rectangle<int> (panel.getX() + i * (barWidth + barGap), bars.getY(), barWidth, bars.getHeight());
+
+            g.setColour (juce::Colours::white);
+            g.drawFittedText (captions[i], bar.withY (panel.getY()).withHeight (18), juce::Justification::centred, 1);
+
+            g.setColour (juce::Colours::black);
+            g.fillRect (bar);
+
+            const bool hasSignal = values[i] > LoudnessMeter::silenceLufs + 0.5f;
+            const float fraction = juce::jlimit (0.0f, 1.0f, (values[i] - lufsMeterMin) / (lufsMeterMax - lufsMeterMin));
+            const int fillHeight = hasSignal ? juce::roundToInt (fraction * (float) bar.getHeight()) : 0;
+            g.setColour (juce::Colours::deepskyblue);
+            g.fillRect (bar.getX(), bar.getBottom() - fillHeight, bar.getWidth(), fillHeight);
+
+            // faint scale line every 10 LU
+            g.setColour (juce::Colours::grey.withAlpha (0.6f));
+            for (float tick = lufsMeterMin + 10.0f; tick < lufsMeterMax; tick += 10.0f)
+            {
+                const float f = (tick - lufsMeterMin) / (lufsMeterMax - lufsMeterMin);
+                g.drawHorizontalLine (bar.getBottom() - juce::roundToInt (f * (float) bar.getHeight()),
+                                       (float) bar.getX(), (float) bar.getRight());
+            }
+
+            g.setColour (juce::Colours::white);
+            g.drawFittedText (hasSignal ? juce::String (values[i], 1) : juce::String ("-inf"),
+                               bar.withY (bar.getBottom() + 2).withHeight (18).expanded (3, 0),
+                               juce::Justification::centred, 1);
+        }
+    }
 }
 
 void LimiterAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (10);
     area.removeFromTop (28);    // title
-    area.removeFromRight (110); // meter column + gap
-    
-    truePeakButton.setBounds (area.removeFromBottom (24).removeFromLeft(170));
+    area.removeFromRight (110 + lufsPanelWidth + 10); // meter column + LUFS panel + gaps
+
+    resetLufsButton.setBounds (getLufsPanelBounds().removeFromBottom (22));
+
+    auto bottomRow = area.removeFromBottom (24);
+    truePeakButton.setBounds (bottomRow.removeFromLeft (170));
+    lufsAutoResetButton.setBounds (bottomRow.removeFromLeft (200));
 
     const int knobWidth = area.getWidth() / 3;
 
@@ -201,4 +275,3 @@ void LimiterAudioProcessorEditor::resized()
     layoutKnob (ceilingSlider,   ceilingLabel);
     layoutKnob (releaseSlider,   releaseLabel);
 }
-

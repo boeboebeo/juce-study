@@ -70,7 +70,7 @@ static constexpr int groupDelaySamples = halfLengthSamples;
     //원래 지연시간이 D = (N - 1) / 2 였으니까 (대칭 FIR 필터의 그룹지연)
     //ex. D = (97-1) / (2*4) = 12 samples
 
-
+ 
     TruePeakDetector()
     //생성자. 일반적인 함수와는 달리 반환자료형 안씀
     //클래스 이름과 동일하게 함 <- 생성자의 이름은

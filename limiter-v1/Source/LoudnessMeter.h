@@ -90,6 +90,7 @@ struct LoudnessBiquad
     //y[n] = b0*x[n] + z1*[n]
     //[n] = 현재 시점(sample index)
     {
+        //TDF 2 방식으로 인한 식
         const double y = b0 * x + z1; //현재 출력 계산
         
         z1 = b1 * x - a1 * y + z2;  //다음 샘플을 위한 첫번째 상태 계산
@@ -217,7 +218,7 @@ public:
         
         
         //Integrated Loudness 초기화 요청 확인
-        if (integratedRequested.exchange(false)) //기존값이 true 라면 조건문 안으로 들어감 (false 라면 들어가지 않음) -> 플래그는 다시 false 로 바뀐다.
+        if (integratedResetRequested.exchange(false)) //기존값이 true 라면 조건문 안으로 들어감 (false 라면 들어가지 않음) -> 플래그는 다시 false 로 바뀐다.
         {
             clearIntegrated();
             cleanSubBlocks = -1;
@@ -231,7 +232,7 @@ public:
         
         //처리할 채널수와 샘플수 확인
         const int activeChannels = juce::jmin(buffer.getNumChannels(), numChannels);
-        const int numSamples = beffer.getNumSamples();
+        const int numSamples = buffer.getNumSamples();
         int done = 0;
         //이번에 전달된 오디오 버퍼안에서 지금까지 처리한 샘플의 개수를 추적함
         
@@ -393,7 +394,7 @@ private:
         {
             energy += channelWeights[(size_t) ch] * subBlockSumSquares[(size_t) ch] / (double) subBlockLength;
             //해당채널의 가중치와 샘플 제곱값의 합을 곱함 그리고 샘플 수 로 나눈다.
-            sumBlockSumSquares[(size_t) ch] = 0.0;
+            subBlockSumSquares[(size_t) ch] = 0.0;
             //다음 서브블록을 위해 초기화
         }
         
@@ -561,11 +562,13 @@ public:
         
         if (isPlaying) //DAW 재생중일때 내부의 초기화 조건 검사, 정지중이면 restart는 그대로 false 이다
         {
-            if (! wasPlaying)   //재생중인데, 전에는 재생되고 있지 않았다면 true
+            if (! wasPlaying)
+            //재생중인데, 전에는 재생되고 있지 않았다면 true
                 restart = true;
             else if (hasPosition && havePosition
                 && std::llabs (timeInSamples - expectedNextPosition) > toleranceSamples)
                 restart = true;
+            //즉, 재생중에 사용자가 재생헤드를 다른 위치로 옮겼다면 (예상위치랑 맞지 않음)
                 // std::llabs : 정수 절댓값 구하는 함수
             
             //hasPositon : 현재블록의 DAW의 재생위치 정보를 얻었는지?
@@ -604,7 +607,7 @@ public:
         expectedNextPosition = 0;
     }
     //TransportResetDetector 자체의 기억을 초기상태로 돌림
-    //최초재생시작, 재생중 다른 위치로 이동, 정지버튼 누름, 위치정보없이 계속 재생등의 상황에 초기화함 
+    //최초재생시작, 재생중 다른 위치로 이동, 정지버튼 누름, 위치정보없이 계속 재생등의 상황에 초기화함
     
 private:
     static constexpr std::int64_t toleranceSamples = 64;
