@@ -58,6 +58,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LimiterAudioProcessor::creat
 //===========================================================================
 void LimiterAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     //오디오 처리전 필요한 환경을 설정하는 함수
+    //오디오 시작 전이나, DAW 가 오디오 환경설정을 재설정할때 JUCE 의 prepareToPlay()를 다시 호출함
+    //(ex. sample rate 변경, lookahead 변경 등)
 {
     limiter.prepare (sampleRate, samplesPerBlock, getTotalNumInputChannels());
         //limiter 초기화
