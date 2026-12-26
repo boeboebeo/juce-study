@@ -189,3 +189,6 @@ private:
     
     
 };
+
+//plugin off 시 처리방법
+//processBlockBypassed() or processBlock() 내부 바이패스 분기 
