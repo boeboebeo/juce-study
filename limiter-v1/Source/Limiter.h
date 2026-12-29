@@ -191,4 +191,7 @@ private:
 };
 
 //plugin off 시 처리방법
-//processBlockBypassed() or processBlock() 내부 바이패스 분기 
+//processBlockBypassed() or processBlock() 내부 바이패스 분기
+
+//우선 여러 규격에 따른 레벨 측정값으로 변화시켜야 함
+    
